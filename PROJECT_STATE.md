@@ -9,6 +9,7 @@ Last updated: **2026-11-27**
 
 | 2026-11-28 | CAPA/TFR/CQA phase 1: added schema, external hook, API actions, job-card TFR, book-style CAPA action UI; build + node check OK. | `backend/pb_migrations/1700000180_capa_tfr_cqa_external.js`, `backend/pb_hooks/api_capa.pb.js`, `backend/pb_hooks/api_capa_external.pb.js`, `web-client/src/pages/Capa.jsx`, `web-client/src/pages/Jobs.jsx`, `web-client/src/components/JobDetail.jsx` | uncommitted | `node --check` OK; `npm run build` OK |
 | 2026-11-28 | CAPA phase 2: added public external CAPA route/page, external response submit docs, CQA 8D/5 Why/2H save action, warranty approve/reject actions; web build OK. | `web-client/src/App.jsx`, `web-client/src/pages/ExternalCapa.jsx`, `backend/pb_hooks/api_capa_external.pb.js`, `web-client/src/pages/Capa.jsx` | uncommitted | `npm run build` OK; `node --check` OK |
+| 2026-11-28 | CAPA phase 2 shipped: commit `706a900`, Render deploy `dep-dc5hi1qjnfac73d8285g` live; post-deploy health/login/CAPA list OK (3 CAPAs). | `backend/pb_migrations/1700000180_capa_tfr_cqa_external.js`, `backend/pb_hooks/api_capa.pb.js`, `backend/pb_hooks/api_capa_external.pb.js`, `web-client/src/App.jsx`, `web-client/src/pages/ExternalCapa.jsx`, `web-client/src/pages/Capa.jsx`, `web-client/src/pages/Jobs.jsx`, `web-client/src/components/JobDetail.jsx` | `706a900` | live |
 ---
 
 ## 0. TL;DR — current snapshot
@@ -237,7 +238,7 @@ If the user's first message contains **`PUNCHHISTORY`**, read §10 first, then r
 8. Repair workflow: activated job-card -> repair-order relationship (jobCardId accepted by repair create/list; JobDetail `New repair` wired). Next: map QEL Service HUB CSV repair rows to job cards (vehicle+fault) and deploy + smoke test.
 9. Next: wire frontend/admin `repair/find-job` usage for QEL CSV mapping -> repair order (find-job now accepts QEL-style fault fields: `fault` / `issueDescription` / `defectDescription`); then deploy + smoke test; remaining: CAPA linkage (`capa_records.job_card_id -> job_cards.id`) and final deploy.
 10. Next: finish public external CAPA route/page for token+code submissions, complete CQA 8D/5 Why/2H form and warranty decision UI, then deploy + smoke test.
-11. Completed phase 2: public external CAPA route/page, external response documents, CQA 8D save, warranty approve/reject UI; web build OK. Next: live CAPA smoke test + deploy.
+11. Completed phase 2: public external CAPA route/page, external response documents, CQA 8D save, warranty approve/reject UI; shipped as commit `706a900`, Render deploy `dep-dc5hi1qjnfac73d8285g` live; post-deploy health/login/CAPA list OK.
 
 **Demo data note:** the 4 live regions now have zones (North, South×2, East).
 
