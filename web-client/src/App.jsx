@@ -4,6 +4,7 @@ import { clientRequestId } from './lib/utils.js';
 import { BRAND } from './config.js';
 import { ToastProvider, useToast } from './components.jsx';
 import Login from './pages/Login.jsx';
+import ExternalCapa from './pages/ExternalCapa.jsx';
 import { sectionsFor } from './nav.js';
 import { MobileShell } from './mobile/MobileShell.jsx';
 import { useIsMobile } from './hooks/useIsMobile.js';
@@ -11,6 +12,15 @@ import logo from './assets/quantum-logo.png';
 
 function App() {
   const [authed, setAuthed] = useState(isAuthenticated());
+  const view = typeof window === 'undefined' ? '' : String(window.location.hash || '').replace(/^#\/?/, '').trim();
+  const isExternal = view.startsWith('external/capa');
+  if (isExternal) {
+    return (
+      <ToastProvider>
+        <ExternalCapa />
+      </ToastProvider>
+    );
+  }
   return (
     <ToastProvider>
       {authed ? <Shell session={currentSession()} onAuthChange={() => setAuthed(!!isAuthenticated())} /> : (
@@ -19,7 +29,6 @@ function App() {
     </ToastProvider>
   );
 }
-
 function viewFromHash() {
   if (typeof window === 'undefined') return '';
   return String(window.location.hash || '').replace(/^#\/?/, '').trim();

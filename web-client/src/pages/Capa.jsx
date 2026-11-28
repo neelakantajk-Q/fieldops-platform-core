@@ -124,40 +124,150 @@ function CapaDetail({ item, toast, onClose, onChanged }) {
     finally { setBusy(false); }
   };
 
-  const nexts = FLOW[item.status] || [];
+﻿  const nexts = FLOW[item.status] || [];
+  const [section, setSection] = useState('summary');
+  const CAPA_SECTIONS = [
+    { id: 'summary', label: 'Summary' },
+    { id: 'tfr', label: 'TFR / FIR' },
+    { id: 'analysis', label: '5 Why + 2H + 8D' },
+    { id: 'warranty', label: 'Warranty' },
+    { id: 'external', label: 'External' },
+    { id: 'audit', label: 'Audit' }
+  ];
+  const runAction = async (id, payload) => {
+    setBusy(true);
+    try {
+      await fieldopsPost('/api/fieldops/capa/' + id, Object.assign({ id: item.id }, payload));
+      toast.push('CAPA action completed', 'ok');
+      onChanged();
+    } catch (e) { toast.push(e.message, 'bad'); }
+    finally { setBusy(false); }
+  };
+  const saveEightD = async () => {
+    setBusy(true);
+    try {
+      await fieldopsPost('/api/fieldops/capa/save-8d', {
+        id: item.id,
+        eightD: { problem: form.rootCause, containment: form.containmentAction, corrective: form.correctiveAction, preventive: form.preventiveAction },
+        fiveWhy: { steps: [] },
+        how: form.how || '',
+        howMuch: form.howMuch || '',
+        analysisFormat: '8D_5WHY_2H',
+        status: 'SUBMITTED'
+      });
+      toast.push('8D / 5 Why / 2H saved', 'ok');
+      onChanged();
+    } catch (e) { toast.push(e.message, 'bad'); }
+    finally { setBusy(false); }
+  };
+
+  const decideWarranty = async (decision) => {
+    setBusy(true);
+    try {
+      await fieldopsPost('/api/fieldops/capa/warranty-decision', {
+        capaId: item.id,
+        decision,
+        decisionNotes: '',
+        proofUrl: '',
+        managementApproved: false,
+        managementApprovedBy: '',
+        managementApprovedAt: ''
+      });
+      toast.push(`Warranty ${decision.toLowerCase()}`, 'ok');
+      onChanged();
+    } catch (e) { toast.push(e.message, 'bad'); }
+    finally { setBusy(false); }
+  };
+
+  const renderSection = () => {
+    if (section === 'tfr') {
+      return (
+        <>
+          <Field label="Problem description"><textarea rows={3} value={form.rootCause} onChange={(e) => upd('rootCause', e.target.value)} disabled={item.status === 'CLOSED'} /></Field>
+          <Field label="Containment action"><textarea rows={2} value={form.containmentAction} onChange={(e) => upd('containmentAction', e.target.value)} disabled={item.status === 'CLOSED'} /></Field>
+          <Field label="Corrective action"><textarea rows={2} value={form.correctiveAction} onChange={(e) => upd('correctiveAction', e.target.value)} disabled={item.status === 'CLOSED'} /></Field>
+          <Field label="Preventive action"><textarea rows={2} value={form.preventiveAction} onChange={(e) => upd('preventiveAction', e.target.value)} disabled={item.status === 'CLOSED'} /></Field>
+        </>
+      );
+    }
+    if (section === 'analysis') {
+      return (
+        <>
+          <Field label="5 Why"><textarea rows={4} value={JSON.stringify(item.fiveWhy || {})} readOnly /></Field>
+          <Field label="2H How / How much"><textarea rows={2} value={item.how || ''} readOnly /></Field>
+          <Field label="8D"><textarea rows={6} value={JSON.stringify(item.eightD || {})} readOnly /></Field>
+        </>
+      );
+    }
+    if (section === 'warranty') {
+      return (
+        <>
+          <Field label="Warranty flag"><div>{item.warrantyFlag ? 'Yes' : 'No'}</div></Field>
+          <Field label="Warranty claim status"><div>{item.warrantyStatus || '—'}</div></Field>
+        </>
+      );
+    }
+    if (section === 'external') {
+      return <div className="muted">External collaborator responses appear here.</div>;
+    }
+    if (section === 'audit') {
+      return <Field label="Notes / history"><textarea rows={5} value={form.notes} onChange={(e) => upd('notes', e.target.value)} disabled={item.status === 'CLOSED'} /></Field>;
+    }
+    return (
+      <>
+        <div className="grid two">
+          <Field label="Job"><div>{item.jobCode || '—'}</div></Field>
+          <Field label="Vehicle"><div>{item.plate || '—'}</div></Field>
+          <Field label="Technician"><div>{item.technician || '—'}</div></Field>
+          <Field label="Opened"><div>{item.openedAt ? String(item.openedAt).slice(0, 10) : '—'}</div></Field>
+        </div>
+        <div className="grid two">
+          <Field label="Severity">
+            <select value={form.severity} onChange={(e) => upd('severity', e.target.value)} disabled={item.status === 'CLOSED'}>
+              {SEVERITIES.map((s) => <option key={s}>{s}</option>)}
+            </select>
+          </Field>
+          <Field label="Root cause category">
+            <select value={form.rootCauseCategory} onChange={(e) => upd('rootCauseCategory', e.target.value)} disabled={item.status === 'CLOSED'}>
+              {CATEGORIES.map((s) => <option key={s}>{s}</option>)}
+            </select>
+          </Field>
+        </div>
+        <Field label="Root cause"><textarea rows={2} value={form.rootCause} onChange={(e) => upd('rootCause', e.target.value)} disabled={item.status === 'CLOSED'} /></Field>
+        <Field label="Containment action"><textarea rows={2} value={form.containmentAction} onChange={(e) => upd('containmentAction', e.target.value)} disabled={item.status === 'CLOSED'} /></Field>
+        <Field label="Corrective action"><textarea rows={2} value={form.correctiveAction} onChange={(e) => upd('correctiveAction', e.target.value)} disabled={item.status === 'CLOSED'} /></Field>
+        <Field label="Preventive action"><textarea rows={2} value={form.preventiveAction} onChange={(e) => upd('preventiveAction', e.target.value)} disabled={item.status === 'CLOSED'} /></Field>
+        <div className="grid two">
+          <Field label="Due date"><input type="date" value={form.dueDate} onChange={(e) => upd('dueDate', e.target.value)} disabled={item.status === 'CLOSED'} /></Field>
+          <Field label="Effectiveness"><textarea rows={2} value={form.effectivenessNotes} onChange={(e) => upd('effectivenessNotes', e.target.value)} disabled={item.status === 'CLOSED'} /></Field>
+        </div>
+        <Field label="Notes / history"><textarea rows={3} value={form.notes} onChange={(e) => upd('notes', e.target.value)} disabled={item.status === 'CLOSED'} /></Field>
+      </>
+    );
+  };
   return (
     <Modal open wide title={`${item.capaNo || 'CAPA'} · ${item.status}`} onClose={onClose}
       footer={<div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
-        {nexts.map((n) => <Btn key={n} onClick={() => move(n)} disabled={busy}>Move to {n}</Btn>)}
-        {item.status !== 'CLOSED' ? <Btn variant="ghost" onClick={save} disabled={busy}>Save</Btn> : null}
+        {item.status === 'OPEN' ? <Btn size="sm" onClick={() => runAction('forward-cqa', { cqaUserId: item.cqaOwnerId || '', escalationLevel: item.escalationLevel || '' })} disabled={busy}>Forward CQA</Btn> : null}
+        {item.status === 'PENDING_ACK' ? <Btn size="sm" onClick={() => runAction('acknowledge', {})} disabled={busy}>Manager acknowledge</Btn> : null}
+        {item.status === 'CLOSED' || item.status === 'VERIFIED' ? <Btn size="sm" variant="ghost" onClick={() => runAction('reopen', { reason: 'Management review', proof: '' })} disabled={busy}>Reopen</Btn> : null}
+        {item.status === 'ACTION_PLANNED' || item.status === 'INVESTIGATING' ? <Btn size="sm" onClick={saveEightD} disabled={busy}>Save 8D</Btn> : null}
+        {item.status === 'ACTION_PLANNED' || item.status === 'INVESTIGATING' ? <Btn size="sm" variant="ghost" onClick={() => decideWarranty('APPROVED')}>Approve warranty</Btn> : null}
+        {item.status === 'ACTION_PLANNED' || item.status === 'INVESTIGATING' ? <Btn size="sm" variant="ghost" onClick={() => decideWarranty('REJECTED')}>Reject warranty</Btn> : null}
+        <Btn size="sm" variant="ghost" onClick={() => runAction('external-link', { section: '8D', recipientName: '', recipientEmail: '', organization: '', permissions: 'SUBMIT', expiresInDays: 7, maxSubmissions: 1 })} disabled={busy}>External link</Btn>
       </div>}>
-      <div className="grid two">
-        <Field label="Job"><div>{item.jobCode || '—'}</div></Field>
-        <Field label="Vehicle"><div>{item.plate || '—'}</div></Field>
-        <Field label="Technician"><div>{item.technician || '—'}</div></Field>
-        <Field label="Opened"><div>{item.openedAt ? String(item.openedAt).slice(0, 10) : '—'}</div></Field>
+      <div style={{ display: 'grid', gridTemplateColumns: '180px 1fr', gap: 16 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {CAPA_SECTIONS.map((s) => (
+            <button key={s.id} type="button" className={section === s.id ? 'nav-item active' : 'nav-item'} onClick={() => setSection(s.id)}>
+              {s.label}
+            </button>
+          ))}
+        </div>
+        <div style={{ maxHeight: 520, overflowY: 'auto' }}>
+          {renderSection()}
+        </div>
       </div>
-      <div className="grid two">
-        <Field label="Severity">
-          <select value={form.severity} onChange={(e) => upd('severity', e.target.value)} disabled={item.status === 'CLOSED'}>
-            {SEVERITIES.map((s) => <option key={s}>{s}</option>)}
-          </select>
-        </Field>
-        <Field label="Root cause category">
-          <select value={form.rootCauseCategory} onChange={(e) => upd('rootCauseCategory', e.target.value)} disabled={item.status === 'CLOSED'}>
-            {CATEGORIES.map((s) => <option key={s}>{s}</option>)}
-          </select>
-        </Field>
-      </div>
-      <Field label="Root cause"><textarea rows={2} value={form.rootCause} onChange={(e) => upd('rootCause', e.target.value)} disabled={item.status === 'CLOSED'} /></Field>
-      <Field label="Containment action"><textarea rows={2} value={form.containmentAction} onChange={(e) => upd('containmentAction', e.target.value)} disabled={item.status === 'CLOSED'} /></Field>
-      <Field label="Corrective action"><textarea rows={2} value={form.correctiveAction} onChange={(e) => upd('correctiveAction', e.target.value)} disabled={item.status === 'CLOSED'} /></Field>
-      <Field label="Preventive action"><textarea rows={2} value={form.preventiveAction} onChange={(e) => upd('preventiveAction', e.target.value)} disabled={item.status === 'CLOSED'} /></Field>
-      <div className="grid two">
-        <Field label="Due date"><input type="date" value={form.dueDate} onChange={(e) => upd('dueDate', e.target.value)} disabled={item.status === 'CLOSED'} /></Field>
-        <Field label="Effectiveness"><textarea rows={2} value={form.effectivenessNotes} onChange={(e) => upd('effectivenessNotes', e.target.value)} disabled={item.status === 'CLOSED'} /></Field>
-      </div>
-      <Field label="Notes / history"><textarea rows={3} value={form.notes} onChange={(e) => upd('notes', e.target.value)} disabled={item.status === 'CLOSED'} /></Field>
     </Modal>
   );
 }

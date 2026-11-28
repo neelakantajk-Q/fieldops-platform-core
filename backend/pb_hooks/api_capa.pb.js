@@ -301,5 +301,256 @@ routerAdd("POST", "/api/fieldops/capa/:action", (c) => {
         });
     }
 
+﻿    if (action === "tfr-submit") {
+        if (rank < 1) return c.json(403, { success: false, code: "FORBIDDEN", message: "Sign in required." });
+        const jobId = String(body.jobCardId || "");
+        if (!jobId) return c.json(400, { success: false, code: "VALIDATION", message: "jobCardId required." });
+        const job = dao.findRecordById("job_cards", jobId);
+        if (companyId && String(job.get("company_id") || "") !== companyId) return c.json(403, { success: false, code: "FORBIDDEN", message: "Job is outside your company." });
+        const severity = ["LOW", "MEDIUM", "HIGH", "CRITICAL"].indexOf(String(body.severity || "").toUpperCase()) >= 0 ? String(body.severity).toUpperCase() : "MEDIUM";
+        const category = ["MAN_POWER", "MACHINE", "MATERIAL", "METHOD", "MEASUREMENT", "ENVIRONMENT", "PROCESS", "OTHER"].indexOf(String(body.rootCauseCategory || "").toUpperCase()) >= 0 ? String(body.rootCauseCategory).toUpperCase() : "OTHER";
+        const istYear = String(new Date(Date.now() + 19800000).getUTCFullYear()).slice(-2);
+        const seqKey = "CAPA:" + (companyId || "ALL") + ":" + istYear;
+        let seq = 1;
+        const seqRows = dao.findRecordsByFilter("sequence_counters", "key = {:k}", "", 1, 0, { k: seqKey }) || [];
+        if (seqRows && seqRows.length) { seq = (Number(seqRows[0].get("value")) || 0) + 1; seqRows[0].set("value", seq); dao.saveRecord(seqRows[0]); }
+        else { const sc = new Record(dao.findCollectionByNameOrId("sequence_counters")); sc.set("key", seqKey); sc.set("scope", companyId || "ALL"); sc.set("ist_date", String(new Date(Date.now() + 19800000).toISOString()).slice(0, 10)); sc.set("value", 1); dao.saveRecord(sc); }
+        const capaNo = "CAPA-" + istYear + "-" + String(seq).padStart(4, "0");
+        const rec = new Record(dao.findCollectionByNameOrId("capa_records"));
+        rec.set("company_id", companyId || String(job.get("company_id") || ""));
+        rec.set("hub_id", String(job.get("hub_id") || ""));
+        rec.set("vehicle_id", String(job.get("vehicle_id") || ""));
+        rec.set("technician_id", String(job.get("technician_id") || ""));
+        rec.set("job_card_id", job.id);
+        rec.set("capa_no", capaNo);
+        rec.set("report_type", "TFR_FIR");
+        rec.set("source", "TECHNICIAN");
+        rec.set("created_by", String(job.get("technician_id") || user.id));
+        rec.set("severity", severity);
+        rec.set("root_cause_category", category);
+        rec.set("root_cause", String(body.problemDescription || ""));
+        rec.set("root_cause_summary", String(body.problemDescription || ""));
+        rec.set("containment_action", String(body.containmentAction || ""));
+        rec.set("corrective_action", String(body.correctiveAction || ""));
+        rec.set("preventive_action", String(body.preventiveAction || ""));
+        rec.set("due_date", String(body.dueDate || ""));
+        rec.set("notes", String(body.notes || ""));
+        rec.set("opened_at", new Date().toISOString());
+        rec.set("status", "OPEN");
+        dao.saveRecord(rec);
+        const audit = new Record(dao.findCollectionByNameOrId("audit_logs"));
+        audit.set("company_id", companyId || "");
+        audit.set("timestamp", new Date().toISOString());
+        audit.set("user_id", user.id);
+        audit.set("activity_type", "CAPA_TFR_SUBMIT");
+        audit.set("details", JSON.stringify({ capaId: rec.id, capaNo: capaNo, jobCardId: job.id }));
+        dao.saveRecord(audit);
+        const supervisors = dao.findRecordsByFilter("users", "company_id = {:c} && hub_id = {:h} && role = {:r}", "", 20, 0, { c: companyId, h: String(job.get("hub_id") || ""), r: "Supervisor" }) || [];
+        for (let i = 0; i < supervisors.length; i++) {
+            const manager = supervisors[i];
+            if (String(manager.get("id") || "") === String(user.get("id") || "")) continue;
+            const n = new Record(dao.findCollectionByNameOrId("notifications"));
+            n.set("company_id", companyId);
+            n.set("user_id", String(manager.get("id") || ""));
+            n.set("type", "CAPA_TFR");
+            n.set("title", "New CAPA TFR");
+            n.set("body", capaNo + " submitted from job " + String(job.get("job_code") || job.id));
+            n.set("priority", "HIGH");
+            n.set("status", "UNREAD");
+            n.set("ist_date", String(new Date(Date.now() + 19800000).toISOString()).slice(0, 10));
+            n.set("created", new Date().toISOString());
+            n.set("ref_collection", "capa_records");
+            n.set("ref_id", rec.id);
+            try { dao.saveRecord(n); } catch (err) { }
+        }
+        return c.json(200, { success: true, item: shape(rec) });
+    }
+
+    if (action === "forward-cqa") {
+        if (rank < 2) return c.json(403, { success: false, code: "FORBIDDEN", message: "Supervisor role or above required." });
+        const capaRec = dao.findRecordById("capa_records", String(body.id || ""));
+        if (companyId && String(capaRec.get("company_id") || "") !== companyId) return c.json(403, { success: false, code: "FORBIDDEN", message: "Outside your company." });
+        if (String(capaRec.get("status") || "") !== "OPEN") return c.json(409, { success: false, code: "INVALID_STATE", message: "Only OPEN CAPAs can be forwarded to CQA." });
+        capaRec.set("status", "INVESTIGATING");
+        capaRec.set("investigation_started_at", new Date().toISOString());
+        capaRec.set("cqa_owner_id", String(body.cqaUserId || ""));
+        capaRec.set("escalation_level", String(body.escalationLevel || ""));
+        dao.saveRecord(capaRec);
+        const escalation = new Record(dao.findCollectionByNameOrId("capa_escalations"));
+        escalation.set("company_id", String(capaRec.get("company_id") || ""));
+        escalation.set("hub_id", String(capaRec.get("hub_id") || ""));
+        escalation.set("capa_id", capaRec.id);
+        escalation.set("escalation_type", "CQA");
+        escalation.set("reason", String(body.reason || "CAPA forwarded to CQA"));
+        escalation.set("status", "OPEN");
+        escalation.set("triggered_at", new Date().toISOString());
+        try { dao.saveRecord(escalation); } catch (err) { }
+        const audit = new Record(dao.findCollectionByNameOrId("audit_logs"));
+        audit.set("company_id", companyId || "");
+        audit.set("timestamp", new Date().toISOString());
+        audit.set("user_id", user.id);
+        audit.set("activity_type", "CAPA_FORWARD_CQA");
+        audit.set("details", JSON.stringify({ capaId: capaRec.id, to: "CQA", cqaUserId: String(body.cqaUserId || "") }));
+        dao.saveRecord(audit);
+        return c.json(200, { success: true, item: shape(capaRec) });
+    }
+
+    if (action === "create-warranty") {
+        if (rank < 2) return c.json(403, { success: false, code: "FORBIDDEN", message: "Supervisor role or above required." });
+        const capaRec = dao.findRecordById("capa_records", String(body.capaId || ""));
+        if (companyId && String(capaRec.get("company_id") || "") !== companyId) return c.json(403, { success: false, code: "FORBIDDEN", message: "Outside your company." });
+        const claim = new Record(dao.findCollectionByNameOrId("warranty_claims"));
+        claim.set("company_id", String(capaRec.get("company_id") || ""));
+        claim.set("hub_id", String(capaRec.get("hub_id") || ""));
+        claim.set("capa_id", capaRec.id);
+        claim.set("job_card_id", String(body.jobCardId || capaRec.get("job_card_id") || ""));
+        claim.set("claim_no", String(body.claimNo || "W-" + String(new Date().getFullYear()) + "-" + String(Date.now()).slice(-6)));
+        claim.set("part_code", String(body.partCode || ""));
+        claim.set("part_name", String(body.partName || ""));
+        claim.set("supplier", String(body.supplier || ""));
+        claim.set("failure_at", String(body.failureAt || ""));
+        claim.set("warranty_start_at", String(body.warrantyStartAt || ""));
+        claim.set("warranty_end_at", String(body.warrantyEndAt || ""));
+        claim.set("amount", Number(body.amount || 0));
+        claim.set("status", String(body.submit === false ? "DRAFT" : "SUBMITTED"));
+        claim.set("source", "MANAGER");
+        claim.set("created_by", user.id);
+        try { dao.saveRecord(claim); } catch (err) { return c.json(400, { success: false, code: "SAVE_FAILED", message: String(err && err.message ? err.message : err) }); }
+        return c.json(200, { success: true, item: { id: claim.id, capaId: capaRec.id, status: String(claim.get("status") || "") } });
+    }
+
+    if (action === "save-8d") {
+        if (rank < 2 && !Boolean(user.get("cqa"))) return c.json(403, { success: false, code: "FORBIDDEN", message: "CQA or Supervisor required." });
+        const capaRec = dao.findRecordById("capa_records", String(body.id || ""));
+        if (companyId && String(capaRec.get("company_id") || "") !== companyId) return c.json(403, { success: false, code: "FORBIDDEN", message: "Outside your company." });
+        const eightD = new Record(dao.findCollectionByNameOrId("capa_8d"));
+        eightD.set("company_id", String(capaRec.get("company_id") || ""));
+        eightD.set("hub_id", String(capaRec.get("hub_id") || ""));
+        eightD.set("capa_id", capaRec.id);
+        eightD.set("job_card_id", String(capaRec.get("job_card_id") || ""));
+        eightD.set("vehicle_id", String(capaRec.get("vehicle_id") || ""));
+        eightD.set("eight_d", JSON.stringify(body.eightD || {}));
+        eightD.set("five_why", JSON.stringify(body.fiveWhy || {}));
+        eightD.set("how", String(body.how || ""));
+        eightD.set("how_much", String(body.howMuch || ""));
+        eightD.set("analysis_format", String(body.analysisFormat || "8D_5WHY_2H"));
+        eightD.set("status", String(body.status || "DRAFT"));
+        try { dao.saveRecord(eightD); } catch (err) { return c.json(400, { success: false, code: "SAVE_FAILED", message: String(err && err.message ? err.message : err) }); }
+        capaRec.set("status", String(body.status || "ACTION_PLANNED"));
+        if (String(body.status || "") === "SUBMITTED") capaRec.set("investigation_started_at", new Date().toISOString());
+        try { dao.saveRecord(capaRec); } catch (err) { return c.json(400, { success: false, code: "SAVE_FAILED", message: String(err && err.message ? err.message : err) }); }
+        return c.json(200, { success: true, item: { eightDId: eightD.id, capaId: capaRec.id, status: String(eightD.get("status") || "") } });
+    }
+
+    if (action === "warranty-decision") {
+        if (rank < 2 && !Boolean(user.get("cqa"))) return c.json(403, { success: false, code: "FORBIDDEN", message: "CQA or Supervisor required." });
+        const capaRec = dao.findRecordById("capa_records", String(body.capaId || ""));
+        const claims = dao.findRecordsByFilter("warranty_claims", "capa_id = {:c}", "", 1, 0, { c: capaRec.id }) || [];
+        const target = claims && claims.length ? claims[0] : null;
+        if (!target) return c.json(404, { success: false, code: "NOT_FOUND", message: "Warranty claim not found." });
+        const decision = String(body.decision || "").toUpperCase();
+        if (["APPROVED", "REJECTED"].indexOf(decision) < 0) return c.json(400, { success: false, code: "VALIDATION", message: "decision must be APPROVED or REJECTED." });
+        target.set("status", decision);
+        target.set("decision", decision);
+        target.set("decision_by", user.id);
+        target.set("decision_at", new Date().toISOString());
+        target.set("decision_notes", String(body.decisionNotes || ""));
+        target.set("proof_url", String(body.proofUrl || ""));
+        target.set("management_approved", Boolean(body.managementApproved));
+        target.set("management_approved_by", String(body.managementApprovedBy || ""));
+        target.set("management_approved_at", String(body.managementApprovedAt || ""));
+        dao.saveRecord(target);
+        capaRec.set("status", "PENDING_ACK");
+        capaRec.set("warranty_flag", true);
+        try { dao.saveRecord(capaRec); } catch (err) { return c.json(400, { success: false, code: "SAVE_FAILED", message: String(err && err.message ? err.message : err) }); }
+        return c.json(200, { success: true, item: { warrantyId: target.id, capaId: capaRec.id, status: decision } });
+    }
+
+    if (action === "acknowledge") {
+        if (rank < 2) return c.json(403, { success: false, code: "FORBIDDEN", message: "Supervisor role or above required." });
+        const capaRec = dao.findRecordById("capa_records", String(body.id || ""));
+        if (companyId && String(capaRec.get("company_id") || "") !== companyId) return c.json(403, { success: false, code: "FORBIDDEN", message: "Outside your company." });
+        if (String(capaRec.get("status") || "") !== "PENDING_ACK") return c.json(409, { success: false, code: "INVALID_STATE", message: "CAPA is not awaiting manager acknowledgement." });
+        capaRec.set("status", "VERIFIED");
+        capaRec.set("manager_acknowledged_at", new Date().toISOString());
+        capaRec.set("manager_acknowledged_by", user.id);
+        capaRec.set("manager_ack_notes", String(body.note || ""));
+        capaRec.set("verified_at", new Date().toISOString());
+        capaRec.set("verified_by", user.id);
+        try { dao.saveRecord(capaRec); } catch (err) { return c.json(400, { success: false, code: "SAVE_FAILED", message: String(err && err.message ? err.message : err) }); }
+        const audit = new Record(dao.findCollectionByNameOrId("audit_logs"));
+        audit.set("company_id", companyId || "");
+        audit.set("timestamp", new Date().toISOString());
+        audit.set("user_id", user.id);
+        audit.set("activity_type", "CAPA_MANAGER_ACK");
+        audit.set("details", JSON.stringify({ capaId: capaRec.id, status: "VERIFIED" }));
+        dao.saveRecord(audit);
+        return c.json(200, { success: true, item: shape(capaRec) });
+    }
+
+    if (action === "escalate") {
+        if (rank < 2 && !Boolean(user.get("cqa"))) return c.json(403, { success: false, code: "FORBIDDEN", message: "CQA or Supervisor required." });
+        const capaRec = dao.findRecordById("capa_records", String(body.id || ""));
+        const escalation = new Record(dao.findCollectionByNameOrId("capa_escalations"));
+        escalation.set("company_id", String(capaRec.get("company_id") || ""));
+        escalation.set("hub_id", String(capaRec.get("hub_id") || ""));
+        escalation.set("capa_id", capaRec.id);
+        escalation.set("escalation_type", String(body.escalationType || ""));
+        escalation.set("target_user_id", String(body.targetUserId || ""));
+        escalation.set("reason", String(body.reason || "CAPA escalated"));
+        escalation.set("status", "OPEN");
+        escalation.set("triggered_at", new Date().toISOString());
+        try { dao.saveRecord(escalation); } catch (err) { return c.json(400, { success: false, code: "SAVE_FAILED", message: String(err && err.message ? err.message : err) }); }
+        return c.json(200, { success: true, item: { escalationId: escalation.id, capaId: capaRec.id } });
+    }
+
+    if (action === "reopen") {
+        if (rank < 2 && !Boolean(user.get("cqa"))) return c.json(403, { success: false, code: "FORBIDDEN", message: "CQA or Supervisor required." });
+        const capaRec = dao.findRecordById("capa_records", String(body.id || ""));
+        if (companyId && String(capaRec.get("company_id") || "") !== companyId) return c.json(403, { success: false, code: "FORBIDDEN", message: "Outside your company." });
+        capaRec.set("status", "INVESTIGATING");
+        capaRec.set("reopened_at", new Date().toISOString());
+        capaRec.set("reopened_by", user.id);
+        capaRec.set("reopened_reason", String(body.reason || ""));
+        capaRec.set("reopened_proof", String(body.proof || ""));
+        try { dao.saveRecord(capaRec); } catch (err) { return c.json(400, { success: false, code: "SAVE_FAILED", message: String(err && err.message ? err.message : err) }); }
+        return c.json(200, { success: true, item: shape(capaRec) });
+    }
+
+    if (action === "external-link") {
+        if (rank < 2) return c.json(403, { success: false, code: "FORBIDDEN", message: "Supervisor role or above required." });
+        const capaRec = dao.findRecordById("capa_records", String(body.id || ""));
+        const token = "TOK-" + $security.randomString(40);
+        const code = $security.randomStringWithAlphabet(6, "0123456789");
+        const link = new Record(dao.findCollectionByNameOrId("capa_external_links"));
+        link.set("company_id", String(capaRec.get("company_id") || ""));
+        link.set("hub_id", String(capaRec.get("hub_id") || ""));
+        link.set("capa_id", capaRec.id);
+        link.set("section", String(body.section || "8D"));
+        link.set("token", token);
+        link.set("code", code);
+        link.set("issuer_user_id", user.id);
+        link.set("recipient_name", String(body.recipientName || ""));
+        link.set("recipient_email", String(body.recipientEmail || ""));
+        link.set("organization", String(body.organization || ""));
+        link.set("permissions", String(body.permissions || "SUBMIT"));
+        link.set("expires_at", new Date(Date.now() + Number(body.expiresInDays || 7) * 86400000).toISOString());
+        link.set("max_submissions", Number(body.maxSubmissions || 1));
+        link.set("submissions", 0);
+        link.set("status", "ACTIVE");
+        try { dao.saveRecord(link); } catch (err) { return c.json(400, { success: false, code: "SAVE_FAILED", message: String(err && err.message ? err.message : err) }); }
+        const url = "https://fieldops-pb.onrender.com/#/external/capa?token=" + token + "&code=" + code;
+        return c.json(200, { success: true, item: { id: link.id, url: url, token: token, code: code, status: "ACTIVE", expiresAt: String(link.get("expires_at") || "") } });
+    }
+
+    if (action === "external-revoke") {
+        if (rank < 2) return c.json(403, { success: false, code: "FORBIDDEN", message: "Supervisor role or above required." });
+        const link = dao.findRecordById("capa_external_links", String(body.linkId || ""));
+        link.set("status", "REVOKED");
+        link.set("revoked_at", new Date().toISOString());
+        try { dao.saveRecord(link); } catch (err) { return c.json(400, { success: false, code: "SAVE_FAILED", message: String(err && err.message ? err.message : err) }); }
+        return c.json(200, { success: true, item: { id: link.id, status: "REVOKED" } });
+    }
+
     return c.json(404, { success: false, code: "NOT_FOUND", message: "Unknown CAPA action." });
 });

@@ -113,6 +113,23 @@ export default function Jobs({ session, checkedIn }) {
 
   const rows = ((data && data.tasks) || []).filter((r) => !type || (r.jobType || 'FIELD_SERVICE') === type);
 
+  async function submitTFR(task) {
+    try {
+      const res = await call('tfr-submit', {
+        jobCardId: task.recordId,
+        severity: task.severity || 'MEDIUM',
+        rootCauseCategory: task.rootCauseCategory || 'OTHER',
+        problemDescription: task.serviceNotes || task.remarks || task.rootCause || '',
+        containmentAction: '',
+        correctiveAction: '',
+        preventiveAction: '',
+        dueDate: ''
+      });
+      toast.push(`TFR submitted (${res.item && res.item.capaNo ? res.item.capaNo : 'CAPA'})`, 'ok');
+      reload();
+    } catch (err) { toast.push(err.message, 'bad'); }
+  }
+
   async function requestHold(task) {
     const category = window.prompt(`Hold category for ${task.jobId}:`, HOLD_CATEGORIES[0]);
     if (!category) return;
@@ -263,6 +280,7 @@ export default function Jobs({ session, checkedIn }) {
             onOpenTech={(techId) => { try { onNavigate?.('person360'); } catch (_) { } }}
             onOpenVehicle={(vehId) => { try { onNavigate?.('vehicles'); } catch (_) { } }}
             onNewRepair={(t) => { setRepairJob(t); setRepairOpen(true); }}
+            onSubmitTFR={(t) => { void submitTFR(t); }}
           />
         </Card>
       ) : null}
