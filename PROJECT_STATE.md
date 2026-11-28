@@ -10,7 +10,8 @@ Last updated: **2026-11-28**
 | 2026-11-28 | CAPA/TFR/CQA phase 1: added schema, external hook, API actions, job-card TFR, book-style CAPA action UI; build + node check OK. | `backend/pb_migrations/1700000180_capa_tfr_cqa_external.js`, `backend/pb_hooks/api_capa.pb.js`, `backend/pb_hooks/api_capa_external.pb.js`, `web-client/src/pages/Capa.jsx`, `web-client/src/pages/Jobs.jsx`, `web-client/src/components/JobDetail.jsx` | uncommitted | `node --check` OK; `npm run build` OK |
 | 2026-11-28 | CAPA phase 2: added public external CAPA route/page, external response submit docs, CQA 8D/5 Why/2H save action, warranty approve/reject actions; web build OK. | `web-client/src/App.jsx`, `web-client/src/pages/ExternalCapa.jsx`, `backend/pb_hooks/api_capa_external.pb.js`, `web-client/src/pages/Capa.jsx` | uncommitted | `npm run build` OK; `node --check` OK |
 | 2026-11-28 | CAPA phase 2 shipped: commit `706a900`, Render deploy `dep-dc5hi1qjnfac73d8285g` live; post-deploy health/login/CAPA list OK (3 CAPAs). | `backend/pb_migrations/1700000180_capa_tfr_cqa_external.js`, `backend/pb_hooks/api_capa.pb.js`, `backend/pb_hooks/api_capa_external.pb.js`, `web-client/src/App.jsx`, `web-client/src/pages/ExternalCapa.jsx`, `web-client/src/pages/Capa.jsx`, `web-client/src/pages/Jobs.jsx`, `web-client/src/components/JobDetail.jsx` | `706a900` | live |
-| 2026-11-28 | Added a clearly labeled demo job card `JC-DEMO-CAPA-001` and relinked `CAPA-26-DEMO-EXT`, 8D, warranty claim and 5 custody events to it; node check OK. | `backend/pb_migrations/1700000182_demo_capa_job_card.js` | uncommitted | `node --check` OK |
+| 2026-11-28 | Added a clearly labeled demo job card `JC-DEMO-CAPA-001` and relinked `CAPA-26-DEMO-EXT`, 8D, warranty claim and 5 custody events to it; deployed `cc6a3f0` as `dep-dc5i1bs9v7es73alhit0`; verified sample CAPA job code, demo job card, 5 custody links and external open. | `backend/pb_migrations/1700000182_demo_capa_job_card.js` | `cc6a3f0` | live |
+| 2026-11-28 | Refreshed Android bundled portal assets to live bundle `index-Y9l1G9Tx.js` and rebuilt `FieldOps-v2.2.0-debug.apk`. | `app/android/app/src/main/assets/portal`, `FieldOps-v2.2.0-debug.apk` | uncommitted | Gradle `assembleDebug` OK |
 ---
 
 ## 0. TL;DR — current snapshot
@@ -241,6 +242,7 @@ If the user's first message contains **`PUNCHHISTORY`**, read §10 first, then r
 10. Next: finish public external CAPA route/page for token+code submissions, complete CQA 8D/5 Why/2H form and warranty decision UI, then deploy + smoke test.
 11. Completed phase 2: public external CAPA route/page, external response documents, CQA 8D save, warranty approve/reject UI; shipped as commit `706a900`, Render deploy `dep-dc5hi1qjnfac73d8285g` live; post-deploy health/login/CAPA list OK.
 12. Job-card blank-screen fix + demo data: `Jobs.jsx` now defines `selected`/`selectedId` and accepts `onNavigate`; migration `1700000181_capa_custody_sample_data.js` seeds `CAPA-26-DEMO-EXT`, external link `TOK-DEMO-CAPA-EXT-001` code `482913`, 8D, warranty claim `WC-26-DEMO-001`, and custody chain `SEED-CUST-DEMO-001..005`. Deployed as `e9e981b` / `dep-dc5hrkd6e07s73ar958g`; live smoke OK.
+13. Dedicated linked sample: `1700000182_demo_capa_job_card.js` creates job card `JC-DEMO-CAPA-001` and relinks CAPA/8D/warranty/custody to it. Deployed as `cc6a3f0` / `dep-dc5i1bs9v7es73alhit0`; verified live. Android portal bundle refreshed to `index-Y9l1G9Tx.js`; `FieldOps-v2.2.0-debug.apk` rebuilt.
 
 **Demo data note:** the 4 live regions now have zones (North, South×2, East).
 
