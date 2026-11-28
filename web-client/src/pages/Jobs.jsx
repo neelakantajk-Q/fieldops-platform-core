@@ -88,7 +88,7 @@ function ProofRow({ task }) {
   );
 }
 
-export default function Jobs({ session, checkedIn }) {
+export default function Jobs({ session, checkedIn, onNavigate }) {
   const toast = useToast();
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
@@ -96,6 +96,7 @@ export default function Jobs({ session, checkedIn }) {
   const [editing, setEditing] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [viewing, setViewing] = useState(null);
+  const [selectedId, setSelectedId] = useState('');
   const [type, setType] = useState('');
   const [repairOpen, setRepairOpen] = useState(false);
   const [repairJob, setRepairJob] = useState(null);
@@ -112,6 +113,7 @@ export default function Jobs({ session, checkedIn }) {
   );
 
   const rows = ((data && data.tasks) || []).filter((r) => !type || (r.jobType || 'FIELD_SERVICE') === type);
+  const selected = rows.find((r) => String(r.jobId) === String(selectedId)) || null;
 
   async function submitTFR(task) {
     try {
@@ -161,10 +163,10 @@ export default function Jobs({ session, checkedIn }) {
       )
     },
     { key: 'jobType', label: 'Type', render: (r) => <span className={`badge ${r.jobType === 'HUB_REPAIR' ? 'warn' : 'neutral'}`}>{r.jobType === 'HUB_REPAIR' ? 'Repair' : 'Field'}</span> },
-    { key: 'complaintNo', label: 'Complaint', render: (r) => <span className="mono small">{r.complaintNo || '�?"'}</span> },
-    { key: 'docketNo', label: 'Docket', render: (r) => <span className="mono small">{r.docketNo || '�?"'}</span> },
-    { key: 'vehicleNo', label: 'Vehicle', render: (r) => r.vehicleNo || '�?"' },
-    { key: 'client', label: 'Client', render: (r) => r.client || '�?"' },
+    { key: 'complaintNo', label: 'Complaint', render: (r) => <span className="mono small">{r.complaintNo || '—'}</span> },
+    { key: 'docketNo', label: 'Docket', render: (r) => <span className="mono small">{r.docketNo || '—'}</span> },
+    { key: 'vehicleNo', label: 'Vehicle', render: (r) => r.vehicleNo || '—' },
+    { key: 'client', label: 'Client', render: (r) => r.client || '—' },
     { key: 'assignedUserId', label: 'Assigned' },
     { key: 'odo', label: 'Start odo', render: (r) => <Odo value={r.startOdometer} unit={r.odometerUnit} /> },
     { key: 'proof', label: 'Start/stop proof', render: (r) => <ProofRow task={r} /> },
