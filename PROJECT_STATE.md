@@ -27,7 +27,7 @@ Last updated: **2026-11-29**
 | Render `autoDeploy` flag | `yes` but **GitHub pushes do NOT trigger deploys** (see §4) |
 | Live deploy | `dep-dc5tan4ipgvc73b2lkl0` @ `0bd82b6` — **live** 2026-11-29 |
 | Live asset hash | `assets/index-GOpvLVc_.css` + `assets/index-BBF6N8Ti.js` |
-| Source HEAD | `0bd82b6` |
+| Source HEAD | `ea5a2f7` (docs-only; live code `0bd82b6`) |
 | PocketBase version | 0.22.32 |
 | GitHub Pages | **Retired** (workflow still present; only `main` may deploy) |
 | PocketBase Cloud (`wzc6…pwz5`) | **Retired** (`paused`, health 502) |
