@@ -207,6 +207,7 @@ object Prefs {
 
     fun clearSession() {
         token = ""; lastZone = "-"
+        appCtx?.let { SessionKeepAliveService.stop(it) }
     }
 
     /**

@@ -7,5 +7,6 @@ class FieldOpsApp : Application() {
         super.onCreate()
         Prefs.init(this)
         Notify.ensureChannels(this)
+        SessionKeepAliveService.start(this)
     }
 }

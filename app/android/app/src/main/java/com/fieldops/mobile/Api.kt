@@ -39,8 +39,12 @@ class Api(private val baseUrl: String = Prefs.baseUrl) {
             if (!resp.isSuccessful) {
                 val msg = obj.optString("message", "HTTP ${resp.code}")
                 if (resp.code == 401 && !req.url.encodedPath.endsWith("/api/fieldops/login")) {
-                    // Stale/invalid session token: wipe it and bounce to login.
-                    Prefs.expireSessionAndLogin()
+                    val code = obj.optString("code").uppercase()
+                    val sessionCodes = setOf(
+                        "SESSION_INVALID", "SESSION_EXPIRED", "AUTH_REVOKED",
+                        "AUTH_EXPIRED", "AUTH_REQUIRED"
+                    )
+                    if (code.isEmpty() || sessionCodes.contains(code)) Prefs.expireSessionAndLogin()
                 }
                 throw ApiError(resp.code, msg)
             }
@@ -159,6 +163,10 @@ class Api(private val baseUrl: String = Prefs.baseUrl) {
         call(Request.Builder().url(url("/api/fieldops/health")).build())
         true
     } catch (e: Exception) { false }
+
+    fun heartbeat(): JSONObject = call(Request.Builder()
+        .url(url("/api/fieldops/session-status"))
+        .post(json(JSONObject().put("sessionToken", Prefs.token).toString())).build())
 
     /* ------------------------------------------------------- durable media */
 

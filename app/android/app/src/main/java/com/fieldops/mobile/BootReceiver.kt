@@ -8,6 +8,7 @@ import android.content.Intent
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        SessionKeepAliveService.start(context)
         AlarmScheduler.scheduleEod(context)
         val deadline = Prefs.breachDeadlineAt
         if (Prefs.checkedInToday && deadline > System.currentTimeMillis()) {

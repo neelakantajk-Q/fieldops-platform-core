@@ -17,6 +17,7 @@ object Notify {
     const val CH_SERVICE = "fieldops_service"
     const val ID_BUBBLE = 1001
     const val ID_GEO = 1002
+    const val ID_SESSION = 1003
     const val ID_ROAM_BASE = 2000
 
     fun ensureChannels(ctx: Context) {

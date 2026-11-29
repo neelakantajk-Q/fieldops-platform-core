@@ -111,6 +111,7 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun goMain() {
+        SessionKeepAliveService.start(this)
         startActivity(Intent(this, PortalActivity::class.java).putExtra("view", "m/home"))
         finish()
     }

@@ -51,7 +51,7 @@ Key legacy enums:
 | `login` | public | `POST /api/collections/users/auth-with-password` (extend with `device_uuid`, single-device rule) |
 | `requestPasswordReset` / `confirmPasswordReset` | public | custom route `/api/fieldops/password-reset/{request,confirm}` |
 | `getSplashMetadata` / `platformConfig` / `ping` | public | custom route `/api/fieldops/config` + `GET /api/health` |
-| `bootstrap` / `sessionStatus` | session | `POST /api/collections/users/auth-refresh` + `/api/fieldops/bootstrap` |
+| `bootstrap` / `sessionStatus` | session | `POST /api/fieldops/session-status` extends `users.session_expiry` by 12h on each heartbeat; web/Android ping every 5 min. External health pinger only keeps Render awake. |
 | `logout` | session | `POST /api/collections/users/auth-refresh` revoke + clear device binding |
 | `getUsers` / `adminCreateUser` / `adminSetPassword` / `adminUpdateUser` / `setPasswordHash` | admin | `users` collection + `seat_limit` hook |
 | `getTeam` / `getOrgTree` | session | `users` (filter by hub/region/reports_to) |
@@ -107,6 +107,10 @@ Key legacy enums:
 - **`master_field_defs`** — existing admin-defined custom-column registry; now also drives workflow fields for entities `CAPA`, `REPAIR`, `REPAIR_ASSET`, `REPAIR_MOVEMENT`, `CUSTODY` in addition to `DEALER`, `DEALER_LOCATION`, `VEHICLE`.
 - **`capa_records.custom_fields` / `repair_orders.custom_fields` / `asset_custody_events.custom_fields` / `repair_assets.custom_fields` / `repair_asset_movements.custom_fields`** — JSON values keyed by `master_field_defs.field_key`; validation covers required, number, date, boolean, select and multi-select definitions.
 - **Dealer drill-down** — `POST /api/fieldops/dealer-transactions/dealers`, `/transactions`, `/detail` reads `dealers`, `dealer_locations`, `job_cards`, `complaints`, `repair_orders`, `capa_records`, `asset_custody_events`, `repair_assets` and `repair_asset_movements`; transaction count is derived from job cards by dealer/hub via `job.dealer_id` or vehicle linkage. Desktop Masters opens the modal; mobile Dealer Hub routes `#m/view/dealers`.
+
+### 3.7 Sliding sessions (added 2026-11-30)
+- **`users.session_expiry`** — login still sets a 12h expiry, but `POST /api/fieldops/session-status` now extends it on each authenticated heartbeat (5 min cadence in web and native Android), with a 12h revival grace after expiry for cold starts/non-responsive periods.
+- **401 handling** — web and Android only clear the local session for `SESSION_INVALID`, `SESSION_EXPIRED`, `AUTH_REVOKED`, `AUTH_EXPIRED`, `AUTH_REQUIRED`, or un-coded 401s; domain errors such as `OTP_INVALID` no longer force logout.
 
 ## 4. Fiscal-year handling
 

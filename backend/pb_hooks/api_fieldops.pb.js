@@ -103,6 +103,47 @@ routerAdd("GET", "/api/fieldops/health", (c) => {
     });
 });
 
+routerAdd("POST", "/api/fieldops/session-status", (c) => {
+    const info = $apis.requestInfo(c);
+    const body = info.data || {};
+    const token = String(body.sessionToken || "").trim();
+    if (!token) {
+        return c.json(401, { success: false, code: "SESSION_INVALID", message: "Sign in again." });
+    }
+
+    let user = null;
+    let expiry = 0;
+    try {
+        const rows = $app.dao().findRecordsByFilter(
+            "users", "active_session_token = {:t}", "", 1, 0,
+            { t: token }
+        );
+        if (rows && rows.length) {
+            expiry = Number(rows[0].get("session_expiry") || 0);
+            const now = Date.now();
+            if (expiry > 0 && now <= expiry + 12 * 3600 * 1000) user = rows[0];
+        }
+    } catch (err) { user = null; }
+
+    if (!user) {
+        return c.json(401, { success: false, code: "SESSION_INVALID", message: "Sign in again." });
+    }
+
+    const ttl = 12 * 3600 * 1000;
+    const now = Date.now();
+    if (expiry < now + ttl - 30 * 60 * 1000) {
+        expiry = now + ttl;
+        user.set("session_expiry", expiry);
+        $app.dao().saveRecord(user);
+    }
+
+    return c.json(200, {
+        success: true,
+        code: "OK",
+        expiresAt: new Date(expiry).toISOString()
+    });
+});
+
 /* ---------------------------------------------------------------- helpers */
 /* NOTE (0.22 JSVM): top-level function declarations are NOT visible inside
    router/hook callbacks, so the session guard is inlined in every route that

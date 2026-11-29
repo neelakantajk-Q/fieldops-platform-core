@@ -46,12 +46,16 @@ export async function pbFetch(path, { method = 'GET', body, headers = {}, base }
   } catch (err) {
     throw new PbError('Network error — check the PocketBase URL and your connection.');
   }
-  if (res.status === 401 && !String(path).endsWith('/api/fieldops/login')) {
-    setToken('');
-    if (sessionExpiredHandler) sessionExpiredHandler();
-  }
   let data = null;
   try { data = await res.json(); } catch (_) { /* maybe empty */ }
+  if (res.status === 401 && !String(path).endsWith('/api/fieldops/login')) {
+    const code = String((data && data.code) || '').toUpperCase();
+    const sessionCodes = ['SESSION_INVALID', 'SESSION_EXPIRED', 'AUTH_REVOKED', 'AUTH_EXPIRED', 'AUTH_REQUIRED'];
+    if (!code || sessionCodes.includes(code)) {
+      setToken('');
+      if (sessionExpiredHandler) sessionExpiredHandler();
+    }
+  }
   return { res, data, ok: res.ok, status: res.status };
 }
 
@@ -441,6 +445,17 @@ export async function pbLogout() {
   return { ok: true, loggedOut: true };
 }
 
+export async function pbHeartbeat() {
+  const { data, ok } = await pbFetch('/api/fieldops/session-status', {
+    method: 'POST',
+    body: { sessionToken: currentToken() }
+  });
+  if (!ok || !data || data.success === false) {
+    fail(data || {}, data && data.message ? data.message : 'Session refresh failed.');
+  }
+  return Object.assign({ ok: true }, data);
+}
+
 async function mastersFetch(section, action, payload = {}) {
   const { data, ok } = await pbFetch(`/api/fieldops/${section}/${action}`, {
     method: 'POST',
@@ -462,6 +477,9 @@ export async function pbCall(action, payload = {}) {
     }
     case 'logout':
       return pbLogout();
+    case 'sessionStatus':
+    case 'heartbeat':
+      return pbHeartbeat();
 
     /* ---- jobs ---- */
     case 'getTasks': {

@@ -96,6 +96,27 @@ function Shell({ session, onAuthChange }) {
     return () => { stopped = true; clearInterval(t); };
   }, []);
 
+  useEffect(() => {
+    let stopped = false;
+    async function beat() {
+      try {
+        const data = await call('sessionStatus', {});
+        if (!stopped && data && data.expiresAt && currentSession()) {
+          saveSession(Object.assign({}, currentSession(), { expiresAt: data.expiresAt }));
+        }
+      } catch (_) { /* best effort */ }
+    }
+    beat();
+    const t = setInterval(beat, 5 * 60 * 1000);
+    const onVisible = () => { if (!document.hidden) beat(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      stopped = true;
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
+
   async function doLogout() {
     setBusy(true);
     try {
