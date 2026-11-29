@@ -37,7 +37,8 @@ function App() {
 }
 function viewFromHash() {
   if (typeof window === 'undefined') return '';
-  return String(window.location.hash || '').replace(/^#\/?/, '').trim();
+  const raw = String(window.location.hash || '').replace(/^#\/?/, '').trim();
+  return raw === 'map' ? 'team' : raw;
 }
 
 function Shell({ session, onAuthChange }) {

@@ -4,7 +4,8 @@ export function parseRoute(hash = (typeof window !== 'undefined' ? window.locati
   const parts = raw.split('/');
   let record = '';
   try { record = decodeURIComponent(parts[3] || ''); } catch (_) { record = parts[3] || ''; }
-  return { module: parts[1] || 'home', child: parts[2] || '', record };
+  const module = parts[1] === 'map' ? 'team' : (parts[1] || 'home');
+  return { module, child: parts[2] || '', record };
 }
 
 export function go(module, child = '', record = '') {

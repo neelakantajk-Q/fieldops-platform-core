@@ -3,6 +3,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { call } from '../api.js';
 import { Btn, Card, Empty, Field, PageHeader, SegTabs, Spinner, useAsync, useToast } from '../components.jsx';
+import MapHubEditor from '../components/MapHubEditor.jsx';
 
 const TILE_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 const TILE_ATTR = '&copy; OpenStreetMap contributors';
@@ -79,7 +80,7 @@ function zoneOf(user, hubById) {
   return null;
 }
 
-export default function LiveMap({ session }) {
+export default function LiveMap({ session, headerActions, onOpenHub }) {
   const holder = useRef(null);
   const mapRef = useRef(null);
   const layersRef = useRef(null);
@@ -90,9 +91,13 @@ export default function LiveMap({ session }) {
   const [auto, setAuto] = useState(true);
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [selectedHub, setSelectedHub] = useState('');
+  const canEditTeams = ['Administrator', 'Platform'].indexOf(session.role) >= 0;
   const live = useAsync(() => call('getLiveLocations', {}), []);
   const trail = useAsync(() => call('getTelemetry', { limit: 500 }), []);
   const team = useAsync(() => call('getUsers', {}), []);
+  const masters = useAsync(() => (canEditTeams ? call('mastersList', {}) : Promise.resolve({ hubs: [], regions: [] })), [canEditTeams]);
+  const org = useAsync(() => (canEditTeams ? call('getOrgTree', {}) : Promise.resolve({ people: [], regions: [], hubs: [] })), [canEditTeams]);
 
   const locations = (live.data && live.data.locations) || [];
   const hubs = (live.data && live.data.hubs) || [];
@@ -101,6 +106,14 @@ export default function LiveMap({ session }) {
   const actor = (team.data && team.data.actor) || null;
   const canEditGeofence = Boolean(team.data && team.data.canEditGeofence);
   const hubById = hubs.reduce((acc, h) => { acc[h.id] = h; return acc; }, {});
+  const masterHubs = (masters.data && masters.data.hubs) || [];
+  const regions = (org.data && org.data.regions) || (masters.data && masters.data.regions) || [];
+  const people = (org.data && org.data.people) || [];
+  const orgHubs = (org.data && org.data.hubs) || [];
+  const editorHubs = masterHubs.map((h) => {
+    const detail = orgHubs.find((x) => String(x.id) === String(h.id)) || {};
+    return { ...detail, ...h, regionId: detail.regionId || h.regionId || '' };
+  });
   const editableUsers = teamUsers.filter((u) => canManage(actor, u));
 
   useEffect(() => { draftRef.current = draft; }, [draft]);
@@ -137,13 +150,15 @@ export default function LiveMap({ session }) {
       const lat = Number(h.latitude), lng = Number(h.longitude);
       if (!isFinite(lat) || !isFinite(lng) || (lat === 0 && lng === 0)) return;
       const radius = Number(h.radiusMeters) || 250;
+      const openHub = () => { setSelectedHub(String(h.id)); if (onOpenHub) onOpenHub(h); };
       L.circle([lat, lng], {
         radius, color: '#a6ce39', weight: 2, fillColor: '#a6ce39', fillOpacity: 0.12
       }).addTo(layer).bindPopup(
         `<strong>${h.name || h.hub_code || 'Hub'}</strong><br>${h.hub_code || ''}<br>Radius ${Math.round(radius)} m`
-      );
+      ).on('click', openHub);
       L.marker([lat, lng], { icon: hubIcon() }).addTo(layer)
-        .bindPopup(`<strong>${h.name || h.hub_code || 'Hub'}</strong><br>${h.hub_code || ''}`);
+        .bindPopup(`<strong>${h.name || h.hub_code || 'Hub'}</strong><br>${h.hub_code || ''}`)
+        .on('click', openHub);
       bounds.push([lat, lng]);
     });
 
@@ -280,10 +295,12 @@ export default function LiveMap({ session }) {
   function switchMode(next) {
     setMode(next);
     if (next !== 'Geofences') setDraft(null);
+    if (next !== 'Edit') setSelectedHub('');
   }
 
   const tabs = [{ id: 'Latest', label: 'Latest' }, { id: 'Trails', label: 'Trails' }];
   if (canEditGeofence) tabs.push({ id: 'Geofences', label: 'Geofences' });
+  if (canEditTeams) tabs.push({ id: 'Edit', label: 'Edit' });
 
   return (
     <>
@@ -293,7 +310,8 @@ export default function LiveMap({ session }) {
           : 'Latest technician GPS, hub geofences and telemetry trails from the cloud backend'}
         actions={(
           <>
-            <button className="btn ghost sm" onClick={() => { live.reload(); trail.reload(); team.reload(); }}>REFRESH</button>
+            {headerActions}
+            <button className="btn ghost sm" onClick={() => { live.reload(); trail.reload(); team.reload(); masters.reload(); org.reload(); }}>REFRESH</button>
             <button className={`btn ${auto ? '' : 'ghost'} sm`} onClick={() => setAuto((v) => !v)}>
               {auto ? 'AUTO 60s ON' : 'AUTO OFF'}
             </button>
@@ -371,6 +389,23 @@ export default function LiveMap({ session }) {
             </div>
           ) : null}
         </Card>
+      ) : null}
+
+      {mode === 'Edit' && canEditTeams ? (
+        <>
+          <div className="hint-info" style={{ marginTop: 16 }}>
+            Edit mode: click any hub marker or geofence circle on the map to open its details,
+            then edit the hub, in-charge and people assignments below.
+          </div>
+          <MapHubEditor
+            hubId={selectedHub}
+            hubs={editorHubs}
+            regions={regions}
+            people={people}
+            actorUsername={actor && actor.username}
+            onSaved={() => { masters.reload(); org.reload(); team.reload(); live.reload(); }}
+          />
+        </>
       ) : null}
 
       <Card title="Latest positions" subtitle="One row per person, newest telemetry first">

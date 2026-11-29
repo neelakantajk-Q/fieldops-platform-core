@@ -335,6 +335,107 @@ routerAdd("POST", "/api/fieldops/region-zone", (c) => {
     return c.json(200, { success: true, updated });
 });
 
+routerAdd("POST", "/api/fieldops/hub-update", (c) => {
+    const info = $apis.requestInfo(c);
+    const body = info.data || {};
+    let actor = null;
+    try {
+        const rows = $app.dao().findRecordsByFilter(
+            "users", "active_session_token = {:t}", "", 1, 0,
+            { t: String(body.sessionToken || "").trim() }
+        );
+        if (rows && rows.length) {
+            const expiry = Number(rows[0].get("session_expiry") || 0);
+            if (!(expiry > 0 && Date.now() > expiry)) actor = rows[0];
+        }
+    } catch (err) { actor = null; }
+    if (!actor) return c.json(401, { success: false, code: "SESSION_INVALID", message: "Sign in again." });
+    const ranks = { Technician: 1, Supervisor: 2, Moderator: 3, Administrator: 4, Platform: 99 };
+    if ((ranks[String(actor.get("role") || "")] || 0) < 4) {
+        return c.json(403, { success: false, code: "FORBIDDEN", message: "Administrator role required." });
+    }
+
+    const db = $app.dao();
+    const companyId = String(actor.get("company_id") || "");
+    let hub;
+    try {
+        hub = db.findFirstRecordByData("service_hubs", "id", String(body.hubId || ""));
+    } catch (err) { hub = null; }
+    if (!hub) return c.json(404, { success: false, code: "NOT_FOUND", message: "Hub not found." });
+    if (companyId && String(hub.get("company_id") || "") !== companyId) {
+        return c.json(403, { success: false, code: "FORBIDDEN", message: "Hub is outside your company." });
+    }
+
+    const patch = body.hub || {};
+    const lat = Number(patch.latitude);
+    const lng = Number(patch.longitude);
+    const radius = Number(patch.radiusMeters);
+    if (patch.latitude !== undefined && !(isFinite(lat) && lat >= -90 && lat <= 90)) {
+        return c.json(400, { success: false, code: "VALIDATION", message: "Latitude must be between -90 and 90." });
+    }
+    if (patch.longitude !== undefined && !(isFinite(lng) && lng >= -180 && lng <= 180)) {
+        return c.json(400, { success: false, code: "VALIDATION", message: "Longitude must be between -180 and 180." });
+    }
+    if (patch.radiusMeters !== undefined && !(isFinite(radius) && radius >= 25 && radius <= 5000)) {
+        return c.json(400, { success: false, code: "VALIDATION", message: "Radius must be between 25 and 5000 metres." });
+    }
+    if (patch.regionId !== undefined && patch.regionId) {
+        try {
+            const region = db.findFirstRecordByData("regions", "id", String(patch.regionId));
+            if (!region || (companyId && String(region.get("company_id") || "") !== companyId)) {
+                return c.json(400, { success: false, code: "VALIDATION", message: "Unknown region." });
+            }
+        } catch (err) {
+            return c.json(400, { success: false, code: "VALIDATION", message: "Unknown region." });
+        }
+    }
+
+    const before = {
+        name: hub.get("name"), hubCode: hub.get("hub_code"), regionId: hub.get("region_id"),
+        latitude: hub.get("latitude"), longitude: hub.get("longitude"),
+        radiusMeters: hub.get("radius_meters"), active: hub.get("active"),
+        allowRoaming: hub.get("allow_roaming")
+    };
+    try {
+        if (patch.name !== undefined) hub.set("name", String(patch.name || "").trim());
+        if (patch.hubCode !== undefined) hub.set("hub_code", String(patch.hubCode || "").trim());
+        if (patch.regionId !== undefined) hub.set("region_id", String(patch.regionId || "").trim());
+        if (patch.latitude !== undefined) hub.set("latitude", lat);
+        if (patch.longitude !== undefined) hub.set("longitude", lng);
+        if (patch.radiusMeters !== undefined) hub.set("radius_meters", radius);
+        if (patch.active !== undefined) hub.set("active", Boolean(patch.active));
+        if (patch.allowRoaming !== undefined) hub.set("allow_roaming", Boolean(patch.allowRoaming));
+        db.saveRecord(hub);
+    } catch (err) {
+        return c.json(400, { success: false, code: "SAVE_FAILED", message: String(err.message || err) });
+    }
+
+    try {
+        const col = db.findCollectionByNameOrId("audit_logs");
+        const rec = new Record(col);
+        rec.set("company_id", companyId || String(hub.get("company_id") || ""));
+        rec.set("timestamp", new Date().toISOString());
+        rec.set("user_id", actor.id);
+        rec.set("activity_type", "HUB_UPDATE");
+        rec.set("details", JSON.stringify({
+            hubId: hub.id, before: before,
+            after: {
+                name: hub.get("name"), hubCode: hub.get("hub_code"), regionId: hub.get("region_id"),
+                latitude: hub.get("latitude"), longitude: hub.get("longitude"),
+                radiusMeters: hub.get("radius_meters"), active: hub.get("active"),
+                allowRoaming: hub.get("allow_roaming")
+            }
+        }));
+        db.saveRecord(rec);
+    } catch (err) { /* audit is best effort */ }
+
+    return c.json(200, { success: true, hub: {
+        id: hub.id, name: hub.get("name"), hubCode: hub.get("hub_code"),
+        regionId: hub.get("region_id"), latitude: hub.get("latitude"), longitude: hub.get("longitude"),
+        radiusMeters: hub.get("radius_meters"), active: hub.get("active"), allowRoaming: hub.get("allow_roaming")
+    } });
+});
+
 routerAdd("POST", "/api/fieldops/alert-broadcast", (c) => {
     // inlined session guard, Administrator+ only (0.22 JSVM visibility rule)
     const info = $apis.requestInfo(c);

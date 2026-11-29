@@ -323,7 +323,7 @@ function BroadcastModal({ open, zones, regions, hubs, people, onClose }) {
   );
 }
 
-export default function Team({ session }) {
+export default function Team({ session, headerActions }) {
   const canAdmin = ADMIN_ROLES.indexOf(session.role) >= 0;
   const tree = useAsync(() => call('getOrgTree', {}), []);
   const perf = useAsync(() => call('getAnalytics', {}), []);
@@ -480,8 +480,9 @@ export default function Team({ session }) {
 
   return (
     <>
-      <PageHeader title="Team"
-        subtitle="Hierarchy: Zone → region in-charge (moderator) → hub in-charge (supervisor) → technicians" />
+      <PageHeader title="Teams"
+        subtitle="Hierarchy: Zone → region in-charge (moderator) → hub in-charge (supervisor) → technicians"
+        actions={headerActions} />
       {chain ? (
         <div className="hint-info" style={{ marginBottom: 16 }}>
           <strong>Your chain:</strong>{' '}

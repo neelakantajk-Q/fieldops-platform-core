@@ -3,9 +3,8 @@ import Attendance from './pages/Attendance.jsx';
 import Jobs from './pages/Jobs.jsx';
 import Pending from './pages/Pending.jsx';
 import BulkParts from './pages/BulkParts.jsx';
-import Team from './pages/Team.jsx';
+import TeamsWorkspace from './pages/TeamsWorkspace.jsx';
 import Notifications from './pages/Notifications.jsx';
-import LiveMap from './pages/Map.jsx';
 import Performance from './pages/Performance.jsx';
 import Uptime from './pages/Uptime.jsx';
 import Vehicles from './pages/Vehicles.jsx';
@@ -34,11 +33,10 @@ export const NAV = [
     { id: 'pending', label: 'Pending Jobs', min: 1, view: Pending }
   ]},
   { section: 'Field', items: [
-    { id: 'team', label: 'Team', min: 1, view: Team },
+    { id: 'team', label: 'Teams', min: 1, view: TeamsWorkspace },
     { id: 'person360', label: 'Person 360', min: 2, view: Person360 },
     { id: 'dealervisits', label: 'Dealer Visits', min: 2, view: DealerVisits },
     { id: 'performance', label: 'Hub Performance', min: 2, view: Performance },
-    { id: 'map', label: 'Live Map', min: 1, view: LiveMap },
     { id: 'notifications', label: 'Notifications', min: 1, view: Notifications }
   ]},
   { section: 'Reporting', items: [
@@ -66,7 +64,8 @@ export const MODULE_ALIASES = {
   tasks: ['jobs', 'pending', 'capa', 'repairs', 'custody', 'partextract'],
   jobs: ['jobs', 'pending', 'capa', 'repairs', 'custody', 'partextract', 'bulkparts'],
   attendance: ['attendance'],
-  team: ['team', 'performance', 'person360'],
+  team: ['team', 'map', 'performance', 'person360'],
+  map: ['team', 'map'],
   dealer: ['dealervisits', 'person360'],
   dealervisits: ['dealervisits', 'person360'],
   person360: ['person360', 'team'],
@@ -88,7 +87,7 @@ export const MODULE_ALIASES = {
   performance: ['performance']
 };
 
-export const MODULE_NAMES = ['tasks', 'attendance', 'vehicles', 'team', 'reports', 'notifications', 'masters', 'workflows', 'capa', 'billing', 'repairs', 'custody', 'parts', 'inventory', 'partextract', 'admin', 'platform', 'performance', 'dealer', 'dealervisits', 'person360'];
+export const MODULE_NAMES = ['tasks', 'attendance', 'vehicles', 'team', 'map', 'reports', 'notifications', 'masters', 'workflows', 'capa', 'billing', 'repairs', 'custody', 'parts', 'inventory', 'partextract', 'admin', 'platform', 'performance', 'dealer', 'dealervisits', 'person360'];
 
 export function normalizeModule(value) {
   const raw = String(value || '').toLowerCase().replace(/^module[-_]?/, '').replace(/[-_]?view$/, '').trim();

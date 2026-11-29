@@ -127,6 +127,7 @@ textarea{min-height:84px;resize:vertical}
 
 /* ---------------- tables ---------------- */
 .table-wrap{overflow-x:auto;border-radius:12px;border:1px solid var(--line)}
+.row-selected{background:rgba(166,206,57,.14)}
 .data-table{width:100%;border-collapse:collapse;font-size:13px}
 .data-table th{text-align:left;padding:10px 12px;background:#f7f9fc;color:#64748b;font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;border-bottom:1px solid var(--line);white-space:nowrap;font-weight:700}
 .data-table td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
@@ -316,6 +317,8 @@ textarea{min-height:84px;resize:vertical}
 .job-row-sub{font-size:13px;color:var(--muted)}
 .job-row-meta{font-size:12px;color:var(--muted)}
 .jobs-detail{min-width:0}
+.jobs-detail-sticky{position:sticky;top:96px;align-self:start;max-height:calc(100vh - 112px);overflow-y:auto;overscroll-behavior:contain;z-index:5;padding-right:2px}
+.jobs-detail-card{margin-bottom:0}
 .jd{display:flex;flex-direction:column;gap:14px}
 .jd-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
 .jd-title{margin:0;font-size:20px}
@@ -337,4 +340,5 @@ textarea{min-height:84px;resize:vertical}
 
 @media (max-width:1099px){
   .jobs-layout{grid-template-columns:1fr}
+  .jobs-detail-sticky{position:static;max-height:none;overflow:visible}
 }

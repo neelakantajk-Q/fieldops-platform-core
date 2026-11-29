@@ -3,7 +3,7 @@ import { fieldopsPost } from '../lib/fieldops.js';
 import { todayISO } from '../lib/utils.js';
 import { allowed } from '../nav.js';
 import Notifications from '../pages/Notifications.jsx';
-import LiveMap from '../pages/Map.jsx';
+import TeamsWorkspace from '../pages/TeamsWorkspace.jsx';
 import Reports from '../pages/Reports.jsx';
 import PartExtract from '../pages/PartExtract.jsx';
 import Inventory from '../pages/Inventory.jsx';
@@ -231,7 +231,7 @@ export const MODULES = [
     })
   },
   {
-    id: 'team', label: 'Team', short: 'TM', icon: 'users', tone: 'violet', min: 1,
+    id: 'team', label: 'Teams', short: 'TM', icon: 'users', tone: 'violet', min: 1, screen: TeamsWorkspace,
     children: [
       { id: 'all', label: 'Everyone' },
       { id: 'Technician', label: 'Technicians' },
@@ -418,7 +418,6 @@ export const MODULES = [
   {
     id: 'bulkparts', label: 'Bulk Parts', short: 'BP', icon: 'box', tone: 'slate', min: 2, soon: true, screen: BulkParts
   },
-  { id: 'map', label: 'Live Map', short: 'MP', icon: 'map', tone: 'teal', min: 1, screen: LiveMap },
   { id: 'notifications', label: 'Alerts', short: 'AL', icon: 'bell', tone: 'amber', min: 1, screen: Notifications },
   { id: 'reports', label: 'Reports & MIS', short: 'MI', icon: 'chart', tone: 'lime', min: 2, screen: Reports },
   { id: 'performance', label: 'Hub Performance', short: 'PF', icon: 'chart', tone: 'violet', min: 2, screen: Performance },

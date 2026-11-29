@@ -263,28 +263,31 @@ export default function Jobs({ session, checkedIn, onNavigate }) {
       </Card>
 
       {selected ? (
-        <Card
-          title={`Job ${selected.jobId}`}
-          actions={
-            <div className="row" style={{ gap: 6 }}>
-              <Btn size="sm" variant="ghost" onClick={() => { setEditing(selected); setModalOpen(true); }}>Edit</Btn>
-              <Btn size="sm" variant="ghost" onClick={() => setSelectedId('')}>Close</Btn>
-            </div>
-          }
-        >
-          <JobDetail
-            task={selected}
-            now={now}
-            checkedIn={checkedIn}
-            onEdit={(t) => { setEditing(t); setModalOpen(true); }}
-            onHold={(t) => requestHold(t)}
-            onClose={() => setSelectedId('')}
-            onOpenTech={(techId) => { try { onNavigate?.('person360'); } catch (_) { } }}
-            onOpenVehicle={(vehId) => { try { onNavigate?.('vehicles'); } catch (_) { } }}
-            onNewRepair={(t) => { setRepairJob(t); setRepairOpen(true); }}
-            onSubmitTFR={(t) => { void submitTFR(t); }}
-          />
-        </Card>
+        <div className="jobs-detail-sticky">
+          <Card
+            title={`Job ${selected.jobId}`}
+            className="jobs-detail-card"
+            actions={
+              <div className="row" style={{ gap: 6 }}>
+                <Btn size="sm" variant="ghost" onClick={() => { setEditing(selected); setModalOpen(true); }}>Edit</Btn>
+                <Btn size="sm" variant="ghost" onClick={() => setSelectedId('')}>Close</Btn>
+              </div>
+            }
+          >
+            <JobDetail
+              task={selected}
+              now={now}
+              checkedIn={checkedIn}
+              onEdit={(t) => { setEditing(t); setModalOpen(true); }}
+              onHold={(t) => requestHold(t)}
+              onClose={() => setSelectedId('')}
+              onOpenTech={(techId) => { try { onNavigate?.('person360'); } catch (_) { } }}
+              onOpenVehicle={(vehId) => { try { onNavigate?.('vehicles'); } catch (_) { } }}
+              onNewRepair={(t) => { setRepairJob(t); setRepairOpen(true); }}
+              onSubmitTFR={(t) => { void submitTFR(t); }}
+            />
+          </Card>
+        </div>
       ) : null}
       </div>
 

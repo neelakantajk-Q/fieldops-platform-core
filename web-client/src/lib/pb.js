@@ -879,6 +879,28 @@ export async function pbCall(action, payload = {}) {
       const hub = (d.hubs || []).find((h) => h.hub_code === payload.hubId || h.name === payload.hubId);
       return { ok: true, ...(await create('clients', { company_id: companyId(d), name: payload.name, hub_id: hub ? hub.id : '', address: payload.address || '', latitude: Number(payload.lat) || 0, longitude: Number(payload.lng) || 0, active: true })) };
     }
+    case 'adminUpdateHub': {
+      const d = await directory();
+      const region = (d.regions || []).find((r) => r.id === payload.regionId || r.name === payload.region || r.region_code === payload.region);
+      if ((payload.regionId || payload.region) && !region) throw new Error(`Unknown region "${payload.regionId || payload.region}".`);
+      const hub = {
+        name: payload.name,
+        hubCode: payload.hubCode,
+        regionId: region ? region.id : (payload.regionId || ''),
+        latitude: Number(payload.latitude ?? payload.lat),
+        longitude: Number(payload.longitude ?? payload.lng),
+        radiusMeters: Number(payload.radiusMeters),
+        active: payload.active !== false,
+        allowRoaming: Boolean(payload.allowRoaming)
+      };
+      const { data } = await pbFetch('/api/fieldops/hub-update', {
+        method: 'POST',
+        body: { sessionToken: currentToken(), hubId: payload.hubId || payload.id, hub }
+      });
+      if (!data || !data.success) fail(data || {}, data && data.message || 'Hub update failed.');
+      dirCache = null; dirFetchedAt = 0;
+      return { ok: true, hub: data.hub };
+    }
 
     /* ---- dashboard aggregates ---- */
     case 'getAnalytics': {
@@ -1106,6 +1128,7 @@ export async function pbCall(action, payload = {}) {
         body: { action: 'update', sessionToken: currentToken(), userId: payload.userId, user }
       });
       if (!data || !data.success) fail(data || {}, 'User update failed.');
+      dirCache = null; dirFetchedAt = 0;
       return { ok: true };
     }
     case 'setRegionZone': {
@@ -1150,6 +1173,7 @@ export async function pbCall(action, payload = {}) {
         }
       });
       if (!data || !data.success) fail(data || {}, data && data.message || 'Geofence update failed.');
+      dirCache = null; dirFetchedAt = 0;
       return { ok: true, geofence: data.geofence };
     }
     case 'adminSetPassword': {
