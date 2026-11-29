@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Btn, Card, Field, Modal, PageHeader, Spinner, Table, Tabs, useAsync, useToast } from '../components.jsx';
+import { CustomFieldsForm } from '../components/CustomFieldsForm.jsx';
 import { fieldopsPost, listRecords } from '../lib/fieldops.js';
 
 const FLOW = {
@@ -84,7 +85,8 @@ function RepairDetail({ item, toast, onClose, onChanged }) {
     estimatedCost: item.estimatedCost || 0,
     actualCost: item.actualCost || 0,
     promisedAt: item.promisedAt ? String(item.promisedAt).slice(0, 10) : '',
-    notes: item.notes || ''
+    notes: item.notes || '',
+    customFields: item.customFields || {}
   });
   const [busy, setBusy] = useState(false);
   const upd = (k, v) => setForm((f) => Object.assign({}, f, { [k]: v }));
@@ -142,13 +144,14 @@ function RepairDetail({ item, toast, onClose, onChanged }) {
         <Field label="Actual cost"><input type="number" value={form.actualCost} onChange={(e) => upd('actualCost', e.target.value)} disabled={locked} /></Field>
         <Field label="Notes"><textarea rows={2} value={form.notes} onChange={(e) => upd('notes', e.target.value)} disabled={locked} /></Field>
       </div>
+      <CustomFieldsForm entity="REPAIR" value={form.customFields} onChange={(v) => upd('customFields', v)} disabled={locked} />
     </Modal>
   );
 }
 
 export function RepairCreate({ toast, onClose, onCreated, jobCardId }) {
   const vehicles = useAsync(() => listRecords('vehicles'), []);
-  const [form, setForm] = useState({ vehicleId: '', reportedFault: '', priority: 'NORMAL', vendor: '', promisedAt: '', notes: '' });
+  const [form, setForm] = useState({ vehicleId: '', reportedFault: '', priority: 'NORMAL', vendor: '', promisedAt: '', notes: '', customFields: {} });
   const [busy, setBusy] = useState(false);
   const upd = (k, v) => setForm((f) => Object.assign({}, f, { [k]: v }));
   const rows = vehicles.data || [];
@@ -198,6 +201,7 @@ export function RepairCreate({ toast, onClose, onCreated, jobCardId }) {
         <Field label="Vendor"><input value={form.vendor} onChange={(e) => upd('vendor', e.target.value)} /></Field>
         <Field label="Notes"><textarea rows={2} value={form.notes} onChange={(e) => upd('notes', e.target.value)} /></Field>
       </div>
+      <CustomFieldsForm entity="REPAIR" value={form.customFields} onChange={(v) => upd('customFields', v)} />
     </Modal>
   );
 }

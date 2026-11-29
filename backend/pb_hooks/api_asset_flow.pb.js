@@ -46,6 +46,47 @@ routerAdd("POST", "/api/fieldops/repair/:action", (c) => {
     const rank = ranks[userRole] || 0;
     const dao = $app.dao();
 
+    const parseJson = (v, fallback) => {
+      if (v && typeof v === "object") return v;
+      try { return JSON.parse(String(v || "")); } catch (err) { return fallback; }
+    };
+    const isoDate = (v) => {
+      const s = String(v || "").trim();
+      if (!s) return "";
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      const d = new Date(s);
+      return isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
+    };
+    const customPayload = (entity, bodyObj) => {
+      const raw = bodyObj.customFields !== undefined ? bodyObj.customFields : bodyObj.custom_fields;
+      const cf = parseJson(raw || "{}", {}) || {};
+      const errors = [];
+      const rows = dao.findRecordsByFilter(
+        "master_field_defs", "company_id = {:c} && entity = {:e} && active = true", "sort_order", 500, 0,
+        { c: companyId, e: entity }
+      ) || [];
+      const defs = rows.sort((a, b) => Number(a.get("sort_order") || 0) - Number(b.get("sort_order") || 0));
+      for (const def of defs) {
+        const key = String(def.get("field_key") || "");
+        const value = cf[key];
+        if (def.get("required") && (value === undefined || value === null || String(value).trim() === "")) {
+          errors.push("CF_REQUIRED:" + key);
+          continue;
+        }
+        if (value === undefined || value === null || String(value).trim() === "") continue;
+        const type = String(def.get("data_type") || "TEXT");
+        if (type === "NUMBER" && !Number.isFinite(Number(value))) errors.push("CF_NUMBER:" + key);
+        if (type === "DATE" && !isoDate(value)) errors.push("CF_DATE:" + key);
+        if (type === "BOOLEAN" && ["true", "false", "1", "0"].indexOf(String(value).toLowerCase()) < 0) errors.push("CF_BOOLEAN:" + key);
+        if (type === "SELECT" || type === "MULTISELECT") {
+          const options = (parseJson(def.get("options"), []) || []).map(String);
+          const values = type === "MULTISELECT" ? String(value).split("|") : [String(value)];
+          for (const v of values) if (options.indexOf(v) < 0) errors.push("CF_OPTION:" + key);
+        }
+      }
+      return { value: JSON.stringify(cf), errors: errors };
+    };
+
     const scopeFilter = (extra) => {
         let f = "company_id = {:c}";
         const params = { c: companyId };
@@ -76,6 +117,7 @@ routerAdd("POST", "/api/fieldops/repair/:action", (c) => {
             completedAt: r.get("completed_at") || "",
             releasedAt: r.get("released_at") || "",
             notes: r.get("notes") || "",
+            customFields: parseJson(r.get("custom_fields"), {}),
             created: r.get("created") || ""
         };
         try {
@@ -202,6 +244,11 @@ routerAdd("POST", "/api/fieldops/repair/:action", (c) => {
         rec.set("vendor", String(body.vendor || ""));
         rec.set("promised_at", String(body.promisedAt || ""));
         rec.set("notes", String(body.notes || ""));
+        const repairCustom = customPayload("REPAIR", body);
+        if (repairCustom.errors.length) {
+            return c.json(400, { success: false, code: "CF_VALIDATION", message: "Invalid custom fields: " + repairCustom.errors.join(", ") });
+        }
+        rec.set("custom_fields", repairCustom.value);
         try { dao.saveRecord(rec); }
         catch (err) { return c.json(400, { success: false, code: "SAVE_FAILED", message: String(err.message || err) }); }
 
@@ -233,6 +280,13 @@ routerAdd("POST", "/api/fieldops/repair/:action", (c) => {
         setIf("vendor", "vendor");
         setIf("promisedAt", "promised_at");
         setIf("notes", "notes");
+        if (body.customFields !== undefined || body.custom_fields !== undefined) {
+            const repairCustomUpdate = customPayload("REPAIR", body);
+            if (repairCustomUpdate.errors.length) {
+                return c.json(400, { success: false, code: "CF_VALIDATION", message: "Invalid custom fields: " + repairCustomUpdate.errors.join(", ") });
+            }
+            rec.set("custom_fields", repairCustomUpdate.value);
+        }
         if (body.estimatedCost !== undefined) rec.set("estimated_cost", Number(body.estimatedCost) || 0);
         if (body.actualCost !== undefined) rec.set("actual_cost", Number(body.actualCost) || 0);
         if (body.technicianId !== undefined) rec.set("technician_id", String(body.technicianId));
@@ -342,6 +396,47 @@ routerAdd("POST", "/api/fieldops/custody/:action", (c) => {
     const rank = ranks[userRole] || 0;
     const dao = $app.dao();
 
+    const parseJson = (v, fallback) => {
+      if (v && typeof v === "object") return v;
+      try { return JSON.parse(String(v || "")); } catch (err) { return fallback; }
+    };
+    const isoDate = (v) => {
+      const s = String(v || "").trim();
+      if (!s) return "";
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      const d = new Date(s);
+      return isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
+    };
+    const customPayload = (entity, bodyObj) => {
+      const raw = bodyObj.customFields !== undefined ? bodyObj.customFields : bodyObj.custom_fields;
+      const cf = parseJson(raw || "{}", {}) || {};
+      const errors = [];
+      const rows = dao.findRecordsByFilter(
+        "master_field_defs", "company_id = {:c} && entity = {:e} && active = true", "sort_order", 500, 0,
+        { c: companyId, e: entity }
+      ) || [];
+      const defs = rows.sort((a, b) => Number(a.get("sort_order") || 0) - Number(b.get("sort_order") || 0));
+      for (const def of defs) {
+        const key = String(def.get("field_key") || "");
+        const value = cf[key];
+        if (def.get("required") && (value === undefined || value === null || String(value).trim() === "")) {
+          errors.push("CF_REQUIRED:" + key);
+          continue;
+        }
+        if (value === undefined || value === null || String(value).trim() === "") continue;
+        const type = String(def.get("data_type") || "TEXT");
+        if (type === "NUMBER" && !Number.isFinite(Number(value))) errors.push("CF_NUMBER:" + key);
+        if (type === "DATE" && !isoDate(value)) errors.push("CF_DATE:" + key);
+        if (type === "BOOLEAN" && ["true", "false", "1", "0"].indexOf(String(value).toLowerCase()) < 0) errors.push("CF_BOOLEAN:" + key);
+        if (type === "SELECT" || type === "MULTISELECT") {
+          const options = (parseJson(def.get("options"), []) || []).map(String);
+          const values = type === "MULTISELECT" ? String(value).split("|") : [String(value)];
+          for (const v of values) if (options.indexOf(v) < 0) errors.push("CF_OPTION:" + key);
+        }
+      }
+      return { value: JSON.stringify(cf), errors: errors };
+    };
+
     const scopeFilter = (extra) => {
         let f = "company_id = {:c}";
         const params = { c: companyId };
@@ -369,6 +464,7 @@ routerAdd("POST", "/api/fieldops/custody/:action", (c) => {
             occurredAt: r.get("occurred_at") || "",
             status: r.get("status") || "",
             notes: r.get("notes") || "",
+            customFields: parseJson(r.get("custom_fields"), {}),
             created: r.get("created") || ""
         };
         try { if (out.vehicleId) out.plate = dao.findRecordById("vehicles", out.vehicleId).get("plate_no") || ""; } catch (err) {}
@@ -443,6 +539,11 @@ routerAdd("POST", "/api/fieldops/custody/:action", (c) => {
         rec.set("notes", String(body.notes || ""));
         rec.set("occurred_at", String(body.occurredAt || new Date().toISOString()));
         rec.set("status", "OPEN");
+        const custodyCustom = customPayload("CUSTODY", body);
+        if (custodyCustom.errors.length) {
+            return c.json(400, { success: false, code: "CF_VALIDATION", message: "Invalid custom fields: " + custodyCustom.errors.join(", ") });
+        }
+        rec.set("custom_fields", custodyCustom.value);
         if (body.clientRequestId) rec.set("client_request_id", String(body.clientRequestId));
         try { dao.saveRecord(rec); }
         catch (err) { return c.json(400, { success: false, code: "SAVE_FAILED", message: String(err.message || err) }); }

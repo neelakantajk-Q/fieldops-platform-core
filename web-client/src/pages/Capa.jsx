@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Btn, Card, Field, Modal, PageHeader, Spinner, Table, Tabs, useAsync, useToast } from '../components.jsx';
+import { CustomFieldsForm } from '../components/CustomFieldsForm.jsx';
 import { fieldopsPost, listRecords } from '../lib/fieldops.js';
 
 const FLOW = {
@@ -99,7 +100,8 @@ function CapaDetail({ item, toast, onClose, onChanged }) {
     preventiveAction: item.preventiveAction || '',
     dueDate: item.dueDate ? String(item.dueDate).slice(0, 10) : '',
     effectivenessNotes: item.effectivenessNotes || '',
-    notes: item.notes || ''
+    notes: item.notes || '',
+    customFields: item.customFields || {}
   });
   const [busy, setBusy] = useState(false);
   const upd = (k, v) => setForm((f) => Object.assign({}, f, { [k]: v }));
@@ -242,6 +244,7 @@ function CapaDetail({ item, toast, onClose, onChanged }) {
           <Field label="Effectiveness"><textarea rows={2} value={form.effectivenessNotes} onChange={(e) => upd('effectivenessNotes', e.target.value)} disabled={item.status === 'CLOSED'} /></Field>
         </div>
         <Field label="Notes / history"><textarea rows={3} value={form.notes} onChange={(e) => upd('notes', e.target.value)} disabled={item.status === 'CLOSED'} /></Field>
+        <CustomFieldsForm entity="CAPA" value={form.customFields} onChange={(v) => upd('customFields', v)} disabled={item.status === 'CLOSED'} />
       </>
     );
   };
@@ -277,7 +280,7 @@ function CapaCreate({ toast, onClose, onCreated }) {
   const [form, setForm] = useState({
     jobCardId: '', severity: 'MEDIUM', rootCauseCategory: 'OTHER',
     rootCause: '', containmentAction: '', correctiveAction: '', preventiveAction: '',
-    dueDate: '', notes: ''
+    dueDate: '', notes: '', customFields: {}
   });
   const [busy, setBusy] = useState(false);
   const upd = (k, v) => setForm((f) => Object.assign({}, f, { [k]: v }));
@@ -327,6 +330,7 @@ function CapaCreate({ toast, onClose, onCreated }) {
         <Field label="Due date"><input type="date" value={form.dueDate} onChange={(e) => upd('dueDate', e.target.value)} /></Field>
         <Field label="Notes"><textarea rows={2} value={form.notes} onChange={(e) => upd('notes', e.target.value)} /></Field>
       </div>
+      <CustomFieldsForm entity="CAPA" value={form.customFields} onChange={(v) => upd('customFields', v)} />
     </Modal>
   );
 }

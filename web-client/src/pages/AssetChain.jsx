@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { Btn, Card, Field, PageHeader, Spinner, Stat, Table, Tabs, useAsync, useToast } from '../components.jsx';
+import { Btn, Card, Field, Modal, PageHeader, Spinner, Stat, Table, Tabs, useAsync, useToast } from '../components.jsx';
+import { CustomFieldsForm } from '../components/CustomFieldsForm.jsx';
 import { fieldopsPost, listRecords } from '../lib/fieldops.js';
 
 const HANDOFFS = [
@@ -90,8 +91,9 @@ export default function AssetChain() {
 }
 
 function AssetsTab({ assets, loading, dealers, toast, reload }) {
-  const [register, setRegister] = useState({ jobCardId: '', dealerId: '', partCode: '', partName: '', serialNo: '', model: '', serialPhotoUrl: '' });
+  const [register, setRegister] = useState({ jobCardId: '', dealerId: '', partCode: '', partName: '', serialNo: '', model: '', serialPhotoUrl: '', customFields: {} });
   const [convert, setConvert] = useState({ serialNo: '', reason: '' });
+  const [customEdit, setCustomEdit] = useState(null);
   const [busy, setBusy] = useState(false);
   const upd = (k, v) => setRegister((f) => Object.assign({}, f, { [k]: v }));
   const dealerName = (id) => {
@@ -144,6 +146,7 @@ function AssetsTab({ assets, loading, dealers, toast, reload }) {
         </div>
         <Field label="Serial number"><input value={register.serialNo} onChange={(e) => upd('serialNo', e.target.value)} /></Field>
         <Field label="Serial photo data URL"><input value={register.serialPhotoUrl} onChange={(e) => upd('serialPhotoUrl', e.target.value)} placeholder="data:image/jpeg;base64,..." /></Field>
+        <CustomFieldsForm entity="REPAIR_ASSET" value={register.customFields} onChange={(v) => upd('customFields', v)} title="Asset metadata" />
         <Btn onClick={registerAsset} disabled={busy || !register.serialNo.trim()}>Register serial</Btn>
       </Card>
       <Card title="Convert buffer to permanent">
@@ -164,13 +167,31 @@ function AssetsTab({ assets, loading, dealers, toast, reload }) {
             { key: 'state', label: 'State', render: (r) => <span className={r.late ? 'badge bad' : 'badge'}>{r.state || '—'}</span> },
             { key: 'custodian', label: 'Custodian', render: (r) => r.custodianType || '—' },
             { key: 'due', label: 'Transport due', render: (r) => (r.dueAt ? String(r.dueAt).slice(0, 16).replace('T', ' ') : '—') },
-            { key: 'permanent', label: 'Permanent', render: (r) => (r.permanent ? 'Yes' : 'No') }
+            { key: 'permanent', label: 'Permanent', render: (r) => (r.permanent ? 'Yes' : 'No') },
+            { key: 'fields', label: '', render: (r) => <Btn size="sm" variant="ghost" onClick={() => setCustomEdit({ id: r.id, serialNo: r.serialNo, customFields: r.customFields || {} })}>Fields</Btn> }
           ]}
           rows={assets}
           rowKey={(r) => r.id}
           empty="No serial assets registered yet."
         />
       </Card>
+      {customEdit ? (
+        <Modal open title={`Asset metadata · ${customEdit.serialNo || customEdit.id}`} onClose={() => setCustomEdit(null)}
+          footer={<div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
+            <Btn variant="ghost" onClick={() => setCustomEdit(null)}>Cancel</Btn>
+            <Btn onClick={async () => {
+              try {
+                await fieldopsPost('/api/fieldops/repair-chain/custom-set', { kind: 'asset', id: customEdit.id, customFields: customEdit.customFields });
+                toast.push('Asset metadata saved', 'ok');
+                setCustomEdit(null);
+                reload();
+              } catch (e) { toast.push(e.message, 'bad'); }
+            }}>Save</Btn>
+          </div>}>
+          <CustomFieldsForm entity="REPAIR_ASSET" value={customEdit.customFields}
+            onChange={(v) => setCustomEdit((f) => ({ ...f, customFields: v }))} />
+        </Modal>
+      ) : null}
     </>
   );
 }
@@ -178,7 +199,7 @@ function AssetsTab({ assets, loading, dealers, toast, reload }) {
 function HandoffTab({ dealers, toast, reload }) {
   const [form, setForm] = useState({
     handoff: 'ISSUE_BUFFER', jobCardId: '', dealerId: '', assetId: '', serialNo: '',
-    evidencePhotoUrl: '', serialPhotoUrl: '', notes: ''
+    evidencePhotoUrl: '', serialPhotoUrl: '', notes: '', customFields: {}
   });
   const [challenge, setChallenge] = useState(null);
   const [code, setCode] = useState('');
@@ -241,6 +262,7 @@ function HandoffTab({ dealers, toast, reload }) {
       </div>
       <Field label="Serial-number photo data URL"><input value={form.evidencePhotoUrl} onChange={(e) => upd('evidencePhotoUrl', e.target.value)} placeholder="Required for transport to hub" /></Field>
       <Field label="Notes"><textarea rows={2} value={form.notes} onChange={(e) => upd('notes', e.target.value)} /></Field>
+      <CustomFieldsForm entity="REPAIR_MOVEMENT" value={form.customFields} onChange={(v) => upd('customFields', v)} title="Movement metadata" />
       <Btn onClick={start} disabled={busy || !form.dealerId || (!form.assetId && !form.serialNo)}>Create challenge</Btn>
       {challenge ? (
         <div className="hint-banner" style={{ marginTop: 12 }}>

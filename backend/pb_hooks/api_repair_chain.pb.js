@@ -51,6 +51,46 @@ routerAdd("POST", "/api/fieldops/repair-chain/:action", (c) => {
     const rank = ranks[role] || 0;
     const companyId = str(user.get("company_id"));
     const hubId = str(user.get("hub_id"));
+    const parseJson = (v, fallback) => {
+      if (v && typeof v === "object") return v;
+      try { return JSON.parse(String(v || "")); } catch (err) { return fallback; }
+    };
+    const isoDate = (v) => {
+      const s = str(v).trim();
+      if (!s) return "";
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      const d = new Date(s);
+      return isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
+    };
+    const customPayload = (entity, bodyObj) => {
+      const raw = bodyObj.customFields !== undefined ? bodyObj.customFields : bodyObj.custom_fields;
+      const cf = parseJson(raw || "{}", {}) || {};
+      const errors = [];
+      const rows = dao.findRecordsByFilter(
+        "master_field_defs", "company_id = {:c} && entity = {:e} && active = true", "sort_order", 500, 0,
+        { c: companyId, e: entity }
+      ) || [];
+      const defs = rows.sort((a, b) => Number(a.get("sort_order") || 0) - Number(b.get("sort_order") || 0));
+      for (const def of defs) {
+        const key = str(def.get("field_key"));
+        const value = cf[key];
+        if (def.get("required") && (value === undefined || value === null || str(value).trim() === "")) {
+          errors.push("CF_REQUIRED:" + key);
+          continue;
+        }
+        if (value === undefined || value === null || str(value).trim() === "") continue;
+        const type = str(def.get("data_type") || "TEXT");
+        if (type === "NUMBER" && !Number.isFinite(Number(value))) errors.push("CF_NUMBER:" + key);
+        if (type === "DATE" && !isoDate(value)) errors.push("CF_DATE:" + key);
+        if (type === "BOOLEAN" && ["true", "false", "1", "0"].indexOf(str(value).toLowerCase()) < 0) errors.push("CF_BOOLEAN:" + key);
+        if (type === "SELECT" || type === "MULTISELECT") {
+          const options = (parseJson(def.get("options"), []) || []).map(str);
+          const values = type === "MULTISELECT" ? str(value).split("|") : [str(value)];
+          for (const v of values) if (options.indexOf(v) < 0) errors.push("CF_OPTION:" + key);
+        }
+      }
+      return { value: JSON.stringify(cf), errors: errors };
+    };
     const scope = (extra) => {
       let f = "company_id = {:c}";
       const p = { c: companyId };
@@ -141,7 +181,8 @@ routerAdd("POST", "/api/fieldops/repair-chain/:action", (c) => {
         serialNo: str(r.get("serial_no")), partCode: str(r.get("part_code")),
         assetRole: str(r.get("asset_role")), state: str(r.get("state")),
         custodianType: str(r.get("custodian_type")), dueAt: str(r.get("transport_due_at")),
-        late: r.get("late") === true, permanent: r.get("is_permanent") === true
+        late: r.get("late") === true, permanent: r.get("is_permanent") === true,
+        customFields: parseJson(r.get("custom_fields"), {})
       }));
       return out(200, { success: true, items: items, total: items.length });
     }
@@ -162,7 +203,8 @@ routerAdd("POST", "/api/fieldops/repair-chain/:action", (c) => {
         debit: str(r.get("debit_party_type")), credit: str(r.get("credit_party_type")),
         status: str(r.get("status")), occurredAt: str(r.get("occurred_at")),
         dueAt: str(r.get("transport_due_at")), completedAt: str(r.get("transport_completed_at")),
-        late: r.get("late") === true, notes: str(r.get("notes"))
+        late: r.get("late") === true, notes: str(r.get("notes")),
+        customFields: parseJson(r.get("custom_fields"), {})
       }));
       return out(200, { success: true, items: items, total: items.length });
     }
@@ -203,6 +245,9 @@ routerAdd("POST", "/api/fieldops/repair-chain/:action", (c) => {
       rec.set("custodian_id", dealerId || hub);
       rec.set("serial_photo_url", str(body.serialPhotoUrl || ""));
       rec.set("notes", str(body.notes || ""));
+      const assetCustom = customPayload("REPAIR_ASSET", body);
+      if (assetCustom.errors.length) return out(400, { success: false, code: "CF_VALIDATION", message: "Invalid custom fields: " + assetCustom.errors.join(", ") });
+      rec.set("custom_fields", assetCustom.value);
       rec.set("client_request_id", str(body.clientRequestId || ""));
       rec.set("ist_date", istDate);
       rec.set("fiscal_year", ist.slice(0, 4));
@@ -382,6 +427,9 @@ routerAdd("POST", "/api/fieldops/repair-chain/:action", (c) => {
         mv.set("notes", str(body.notes || ""));
       }
       mv.set("client_request_id", str(body.clientRequestId || ""));
+      const movementCustom = customPayload("REPAIR_MOVEMENT", body);
+      if (movementCustom.errors.length) return out(400, { success: false, code: "CF_VALIDATION", message: "Invalid custom fields: " + movementCustom.errors.join(", ") });
+      mv.set("custom_fields", movementCustom.value);
       mv.set("ist_date", istDate);
       mv.set("fiscal_year", ist.slice(0, 4));
       try { dao.saveRecord(mv); }
@@ -428,6 +476,24 @@ routerAdd("POST", "/api/fieldops/repair-chain/:action", (c) => {
       audit("REPAIR_ASSET_HANDOFF", { challengeId: ch.id, handoff: handoff, movementId: mv.id, assetId: asset.id, serialNo: str(asset.get("serial_no")), late: late });
       if (late) notify(user.id, "REPAIR_OVERDUE", "Repair transport overdue", str(asset.get("serial_no")) + " was transported after the 48 hour deadline. Manager processing is now required.", "HIGH");
       return out(200, { success: true, movementId: mv.id, assetId: asset.id, state: spec.to, dueAt: dueAt, late: late });
+    }
+
+    if (action === "custom-set") {
+      if (rank < 2) return out(403, { success: false, code: "FORBIDDEN", message: "Supervisor role or above required." });
+      const kind = str(body.kind || "asset").toLowerCase() === "movement" ? "movement" : "asset";
+      const entity = kind === "movement" ? "REPAIR_MOVEMENT" : "REPAIR_ASSET";
+      const collection = kind === "movement" ? "repair_asset_movements" : "repair_assets";
+      let rec = null;
+      try { rec = dao.findRecordById(collection, str(body.id)); }
+      catch (err) { return out(404, { success: false, code: "NOT_FOUND", message: "Record not found." }); }
+      if (companyId && str(rec.get("company_id")) !== companyId) return out(403, { success: false, code: "FORBIDDEN", message: "Outside your company." });
+      const custom = customPayload(entity, body);
+      if (custom.errors.length) return out(400, { success: false, code: "CF_VALIDATION", message: "Invalid custom fields: " + custom.errors.join(", ") });
+      rec.set("custom_fields", custom.value);
+      try { dao.saveRecord(rec); }
+      catch (err) { return out(400, { success: false, code: "SAVE_FAILED", message: str(err.message || err) }); }
+      audit("REPAIR_CUSTOM_FIELDS_SET", { kind: kind, id: rec.id });
+      return out(200, { success: true, item: { id: rec.id, kind: kind, customFields: parseJson(custom.value, {}) } });
     }
 
     if (action === "convert") {

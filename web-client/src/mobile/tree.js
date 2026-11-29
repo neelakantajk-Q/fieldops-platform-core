@@ -14,6 +14,7 @@ import Admin from '../pages/Admin.jsx';
 import Platform from '../pages/Platform.jsx';
 import Performance from '../pages/Performance.jsx';
 import DealerVisits from '../pages/DealerVisits.jsx';
+import DealerTransactions from './DealerTransactions.jsx';
 import Person360 from '../pages/Person360.jsx';
 
 const JOB_STATUS = {
@@ -426,6 +427,7 @@ export const MODULES = [
   { id: 'reports', label: 'Reports & MIS', short: 'MI', icon: 'chart', tone: 'lime', min: 2, screen: Reports },
   { id: 'performance', label: 'Hub Performance', short: 'PF', icon: 'chart', tone: 'violet', min: 2, screen: Performance },
   { id: 'dealervisits', label: 'Dealer Visits', short: 'DV', icon: 'route', tone: 'teal', min: 2, screen: DealerVisits },
+  { id: 'dealers', label: 'Dealer Hub', short: 'DH', icon: 'grid', tone: 'blue', min: 2, screen: DealerTransactions },
   { id: 'person360', label: 'Person 360', short: 'P3', icon: 'users', tone: 'violet', min: 2, screen: Person360 },
   { id: 'masters', label: 'Masters', short: 'MD', icon: 'grid', tone: 'slate', min: 2, screen: Masters },
   { id: 'workflows', label: 'Workflows', short: 'WF', icon: 'route', tone: 'slate', min: 2, screen: Workflows },

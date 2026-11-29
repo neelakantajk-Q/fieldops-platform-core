@@ -343,6 +343,12 @@ textarea{min-height:84px;resize:vertical}
 .jd-p{margin:0;font-size:13px}
 .jd-actions{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
 
+.custom-fields-block{margin-top:14px;border:1px solid var(--line);border-radius:12px;padding:12px;background:#f8fafc}
+.custom-fields-block h4{font-size:13px;margin-bottom:6px}
+.custom-fields-readonly{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:10px}
+.custom-fields-readonly>div{background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:2px}
+.custom-fields-readonly span{font-size:11px;color:var(--muted);text-transform:capitalize}
+.custom-fields-readonly strong{font-size:13px}
 @media (max-width:1099px){
   .jobs-layout{grid-template-columns:1fr}
   .jobs-detail-sticky{position:static;max-height:none;overflow:visible}

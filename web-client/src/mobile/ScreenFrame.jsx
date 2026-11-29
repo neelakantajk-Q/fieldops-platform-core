@@ -41,7 +41,7 @@ class ScreenErrorBoundary extends Component {
   }
 }
 
-export function ScreenFrame({ module, session, checkedIn, count, onAuthChange }) {
+export function ScreenFrame({ module, session, checkedIn, count, onSession, onAuthChange }) {
   const [nonce, setNonce] = useState(0);
   if (!module.screen || module.soon) {
     return (
@@ -78,7 +78,7 @@ export function ScreenFrame({ module, session, checkedIn, count, onAuthChange })
               checkedIn={checkedIn}
               count={count}
               onNavigate={(id) => go('view', id)}
-              onSession={() => { /* session updates flow through the shell */ }}
+              onSession={(next) => onSession && onSession(next)}
               onAuthChange={onAuthChange}
             />
           </ScreenErrorBoundary>

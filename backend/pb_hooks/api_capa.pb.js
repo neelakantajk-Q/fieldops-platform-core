@@ -42,6 +42,49 @@ routerAdd("POST", "/api/fieldops/capa/:action", (c) => {
     const rank = ranks[userRole] || 0;
     const dao = $app.dao();
 
+    const parseJson = (v, fallback) => {
+      if (v && typeof v === "object") return v;
+      try { return JSON.parse(String(v || "")); } catch (err) { return fallback; }
+    };
+    const isoDate = (v) => {
+      const s = String(v || "").trim();
+      if (!s) return "";
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      const d = new Date(s);
+      return isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
+    };
+    const customDefs = () => {
+      const rows = dao.findRecordsByFilter(
+        "master_field_defs", "company_id = {:c} && entity = {:e} && active = true", "sort_order", 500, 0,
+        { c: companyId, e: "CAPA" }
+      ) || [];
+      return rows.sort((a, b) => Number(a.get("sort_order") || 0) - Number(b.get("sort_order") || 0));
+    };
+    const customPayload = (bodyObj) => {
+      const raw = bodyObj.customFields !== undefined ? bodyObj.customFields : bodyObj.custom_fields;
+      const cf = parseJson(raw || "{}", {}) || {};
+      const errors = [];
+      for (const def of customDefs()) {
+        const key = String(def.get("field_key") || "");
+        const value = cf[key];
+        if (def.get("required") && (value === undefined || value === null || String(value).trim() === "")) {
+          errors.push("CF_REQUIRED:" + key);
+          continue;
+        }
+        if (value === undefined || value === null || String(value).trim() === "") continue;
+        const type = String(def.get("data_type") || "TEXT");
+        if (type === "NUMBER" && !Number.isFinite(Number(value))) errors.push("CF_NUMBER:" + key);
+        if (type === "DATE" && !isoDate(value)) errors.push("CF_DATE:" + key);
+        if (type === "BOOLEAN" && ["true", "false", "1", "0"].indexOf(String(value).toLowerCase()) < 0) errors.push("CF_BOOLEAN:" + key);
+        if (type === "SELECT" || type === "MULTISELECT") {
+          const options = (parseJson(def.get("options"), []) || []).map(String);
+          const values = type === "MULTISELECT" ? String(value).split("|") : [String(value)];
+          for (const v of values) if (options.indexOf(v) < 0) errors.push("CF_OPTION:" + key);
+        }
+      }
+      return { value: JSON.stringify(cf), errors: errors };
+    };
+
     const scopeFilter = (extra) => {
         let f = "company_id = {:c}";
         const params = { c: companyId };
@@ -74,6 +117,7 @@ routerAdd("POST", "/api/fieldops/capa/:action", (c) => {
             openedAt: r.get("opened_at") || "",
             closedAt: r.get("closed_at") || "",
             notes: r.get("notes") || "",
+            customFields: parseJson(r.get("custom_fields"), {}),
             created: r.get("created") || ""
         };
         try {
@@ -165,6 +209,11 @@ routerAdd("POST", "/api/fieldops/capa/:action", (c) => {
         rec.set("preventive_action", String(body.preventiveAction || ""));
         rec.set("due_date", String(body.dueDate || ""));
         rec.set("notes", String(body.notes || ""));
+        const custom = customPayload(body);
+        if (custom.errors.length) {
+            return c.json(400, { success: false, code: "CF_VALIDATION", message: "Invalid custom fields: " + custom.errors.join(", ") });
+        }
+        rec.set("custom_fields", custom.value);
         rec.set("opened_at", new Date().toISOString());
         rec.set("status", "OPEN");
         try { dao.saveRecord(rec); }
@@ -204,6 +253,13 @@ routerAdd("POST", "/api/fieldops/capa/:action", (c) => {
         setIf("dueDate", "due_date");
         setIf("effectivenessNotes", "effectiveness_notes");
         setIf("notes", "notes");
+        if (body.customFields !== undefined || body.custom_fields !== undefined) {
+            const customUpdate = customPayload(body);
+            if (customUpdate.errors.length) {
+                return c.json(400, { success: false, code: "CF_VALIDATION", message: "Invalid custom fields: " + customUpdate.errors.join(", ") });
+            }
+            rec.set("custom_fields", customUpdate.value);
+        }
         try { dao.saveRecord(rec); }
         catch (err) { return c.json(400, { success: false, code: "SAVE_FAILED", message: String(err.message || err) }); }
         return c.json(200, { success: true, item: shape(rec) });

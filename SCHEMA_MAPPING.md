@@ -103,6 +103,11 @@ Key legacy enums:
 - **`public_form_tokens`** — QR token + code for no-login public complaint form; one-time/revocation state.
 - **`job_cards` / `complaints` extensions** — repair asset linkage, challenge IDs, public form tokens and overdue digest markers.
 
+### 3.6 Workflow custom fields and dealer drill-down (added 2026-11-30)
+- **`master_field_defs`** — existing admin-defined custom-column registry; now also drives workflow fields for entities `CAPA`, `REPAIR`, `REPAIR_ASSET`, `REPAIR_MOVEMENT`, `CUSTODY` in addition to `DEALER`, `DEALER_LOCATION`, `VEHICLE`.
+- **`capa_records.custom_fields` / `repair_orders.custom_fields` / `asset_custody_events.custom_fields` / `repair_assets.custom_fields` / `repair_asset_movements.custom_fields`** — JSON values keyed by `master_field_defs.field_key`; validation covers required, number, date, boolean, select and multi-select definitions.
+- **Dealer drill-down** — `POST /api/fieldops/dealer-transactions/dealers`, `/transactions`, `/detail` reads `dealers`, `dealer_locations`, `job_cards`, `complaints`, `repair_orders`, `capa_records`, `asset_custody_events`, `repair_assets` and `repair_asset_movements`; transaction count is derived from job cards by dealer/hub via `job.dealer_id` or vehicle linkage. Desktop Masters opens the modal; mobile Dealer Hub routes `#m/view/dealers`.
+
 ## 4. Fiscal-year handling
 
 Legacy suffixes every operational table with `_FYxxxx` (`FY_SCHEMA`). In PocketBase this becomes a `fiscal_year` text field on `attendance`, `job_cards`, `vehicles`, `captures`, `telemetry`, `audit_logs`, with a `CurrentFY` value in `settings`. No table duplication per year.

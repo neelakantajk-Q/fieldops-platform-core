@@ -28,15 +28,18 @@ export function ToastProvider({ children }) {
 }
 
 /* ----------------------------- Layout ----------------------------- */
-export function PageHeader({ title, subtitle, actions }) {
+export function PageHeader({ title, subtitle, actions, children }) {
   return (
-    <div className="page-head">
-      <div>
-        <h2>{title}</h2>
-        {subtitle ? <p className="muted small">{subtitle}</p> : null}
+    <>
+      <div className="page-head">
+        <div>
+          <h2>{title}</h2>
+          {subtitle ? <p className="muted small">{subtitle}</p> : null}
+        </div>
+        {actions ? <div className="page-actions">{actions}</div> : null}
       </div>
-      {actions ? <div className="page-actions">{actions}</div> : null}
-    </div>
+      {children}
+    </>
   );
 }
 

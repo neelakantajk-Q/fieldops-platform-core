@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Btn, Card, Empty, Field, Modal, PageHeader, Spinner, Stat, Table, Tabs, useToast, useAsync } from '../components.jsx';
 import { getApiBaseUrl } from '../config.js';
 import { currentToken } from '../lib/pb.js';
@@ -207,6 +207,7 @@ function ReorderTab({ session }) {
 
 /* ------------------------------------------------- Stock sheet ------------------------------------------------- */
 function StockSheetTab({ session }) {
+  const toast = useToast();
   const [rows, setRows] = useState([]);
   const [result, setResult] = useState(null);
   const [file, setFile] = useState(null);
@@ -297,6 +298,7 @@ function StockSheetTab({ session }) {
 
 /* ------------------------------------------------- Replenishment ------------------------------------------------- */
 function ReplenishTab({ session }) {
+  const toast = useToast();
   const [reqs, setReqs] = useState([]);
   const [result, setResult] = useState(null);
 
@@ -335,11 +337,11 @@ function ReplenishTab({ session }) {
         { key: "status", label: "Status", render: (r) => r.status },
         { key: "actions", label: "Action", render: (r) => {
             const btns = [];
-            if (r.status === "OPEN") btns.push(<Btn key="ack" size="sm" onClick={() => transition(req, "ACK")}>Ack</Btn>);
-            if (r.status === "ACK") btns.push(<Btn key="appr" size="sm" onClick={() => transition(req, "APPROVED")}>Approve</Btn>);
-            if (r.status === "APPROVED") btns.push(<Btn key="order" size="sm" onClick={() => transition(req, "ORDERED")}>Order</Btn>);
-            if (r.status === "ORDERED") btns.push(<Btn key="recv" size="sm" onClick={() => transition(req, "RECEIVED")}>Receive</Btn>);
-            btns.push(<Btn key="cancel" size="sm" variant="ghost" onClick={() => transition(req, "CANCELLED")}>Cancel</Btn>);
+            if (r.status === "OPEN") btns.push(<Btn key="ack" size="sm" onClick={() => transition(r, "ACK")}>Ack</Btn>);
+            if (r.status === "ACK") btns.push(<Btn key="appr" size="sm" onClick={() => transition(r, "APPROVED")}>Approve</Btn>);
+            if (r.status === "APPROVED") btns.push(<Btn key="order" size="sm" onClick={() => transition(r, "ORDERED")}>Order</Btn>);
+            if (r.status === "ORDERED") btns.push(<Btn key="recv" size="sm" onClick={() => transition(r, "RECEIVED")}>Receive</Btn>);
+            btns.push(<Btn key="cancel" size="sm" variant="ghost" onClick={() => transition(r, "CANCELLED")}>Cancel</Btn>);
             return btns;
           }}
       ]}

@@ -3,8 +3,9 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { call } from '../api.js';
 import { Btn, Card, Empty, Field, Modal, PageHeader, Spinner, Table, Tabs, useAsync, useToast } from '../components.jsx';
+import { DealerDrilldownModal } from '../components/DealerDrilldownModal.jsx';
 
-const ENTITIES = ['DEALER', 'DEALER_LOCATION', 'VEHICLE'];
+const ENTITIES = ['DEALER', 'DEALER_LOCATION', 'VEHICLE', 'CAPA', 'REPAIR', 'REPAIR_ASSET', 'REPAIR_MOVEMENT', 'CUSTODY'];
 const OPTION_LISTS = ['DEALER_TYPE', 'LOCATION_TYPE', 'SALES_CHANNEL', 'DEVICE_TYPE', 'DEVICE_PROVIDER', 'STATE'];
 
 function asBool(value) {
@@ -153,6 +154,7 @@ export default function Masters() {
 
 function DealersPanel({ rows, canEdit, onAdd, onEdit, onArchive }) {
   const [query, setQuery] = useState('');
+  const [drill, setDrill] = useState(null);
   const filtered = rows.filter((d) => {
     const q = query.trim().toLowerCase();
     return !q || [d.dealer_code, d.name, d.legal_name, d.state, d.city, d.phone, d.search_text]
@@ -169,9 +171,10 @@ function DealersPanel({ rows, canEdit, onAdd, onEdit, onArchive }) {
           { key: 'contact', label: 'Contact', render: (r) => <>{r.contact_name || '—'}<div className="muted small">{r.phone || ''}</div></> },
           { key: 'location', label: 'Location', render: (r) => <>{r.city || '—'}<div className="muted small">{r.state || ''} {r.pincode || ''}</div></> },
           { key: 'active', label: 'Status', render: (r) => activeBadge(r.active !== false) },
-          { key: 'actions', label: '', render: (r) => canEdit ? <div className="row"><Btn size="sm" variant="ghost" onClick={() => onEdit(r)}>Edit</Btn><Btn size="sm" variant="ghost" onClick={() => onArchive(r)}>Archive</Btn></div> : '—' }
+          { key: 'actions', label: '', render: (r) => <div className="row"><Btn size="sm" variant="ghost" onClick={() => setDrill(r)}>Transactions</Btn>{canEdit ? <Btn size="sm" variant="ghost" onClick={() => onEdit(r)}>Edit</Btn> : null}{canEdit ? <Btn size="sm" variant="ghost" onClick={() => onArchive(r)}>Archive</Btn> : null}</div> }
         ]}
         rows={filtered} />
+      {drill ? <DealerDrilldownModal dealer={drill} onClose={() => setDrill(null)} onViewCapa={() => { window.location.hash = '#capa'; setDrill(null); }} /> : null}
     </Card>
   );
 }
@@ -632,7 +635,7 @@ function ConfigPanel({ canEdit }) {
 
   return (
     <>
-      <Card title="Custom columns" subtitle="Global column definitions per entity. Values are stored in each record's custom_fields JSON."
+      <Card title="Custom columns" subtitle="Global column definitions for masters and workflow records. Values are stored in each record's custom_fields JSON."
         actions={<div className="row"><select value={entity} onChange={(e) => setEntity(e.target.value)}>{ENTITIES.map((x) => <option key={x} value={x}>{x}</option>)}</select>{canEdit ? <Btn size="sm" onClick={() => setFieldDraft({ entity })}>Add column</Btn> : null}</div>}>
         {fields.loading ? <Spinner label="Loading columns…" /> : null}
         <Table rowKey={(r) => r.id} empty={`No custom columns for ${entity}.`}

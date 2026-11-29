@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { currentSession, saveSession } from '../api.js';
 import { allowed, navItemById } from '../nav.js';
 import { modulesFor, moduleById } from './tree.js';
 import { Home, Explore } from './Home.jsx';
@@ -24,6 +25,15 @@ function Tab({ id, label, icon, active, badge, onClick }) {
 export function MobileShell({ session, onAuthChange, unread, online }) {
   const [route, setRoute] = useState(() => parseRoute());
   const [scanOpen, setScanOpen] = useState(false);
+  const [activeSession, setActiveSession] = useState(session);
+
+  useEffect(() => setActiveSession(session), [session]);
+
+  const onSession = useCallback((next) => {
+    const merged = { ...(currentSession() || activeSession || {}), ...next };
+    saveSession(merged);
+    setActiveSession(merged);
+  }, [activeSession]);
 
   useEffect(() => {
     const onHash = () => setRoute(parseRoute());
@@ -34,25 +44,28 @@ export function MobileShell({ session, onAuthChange, unread, online }) {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  const modules = useMemo(() => modulesFor(session), [session]);
+  const modules = useMemo(() => modulesFor(activeSession), [activeSession]);
   const current = route.module === 'home' || route.module === 'profile' || route.module === 'explore' ? null : moduleById(route.module);
 
   let body;
   if (route.module === 'home') {
-    body = <Home session={session} unread={unread} />;
+    body = <Home session={activeSession} unread={unread} />;
   } else if (route.module === 'explore') {
-    body = <Explore session={session} />;
+    body = <Explore session={activeSession} />;
   } else if (route.module === 'profile') {
-    body = <Profile session={session} onAuthChange={onAuthChange} />;
+    body = <Profile session={activeSession} onAuthChange={onAuthChange} />;
   } else if (route.module === 'view') {
-    const item = navItemById(route.child);
-    if (item && allowed(item, session)) {
+    const navItem = navItemById(route.child);
+    const mobileItem = navItem ? null : moduleById(route.child);
+    const item = navItem || (mobileItem ? { id: mobileItem.id, label: mobileItem.label, min: mobileItem.min, view: mobileItem.screen, soon: mobileItem.soon } : null);
+    if (item && allowed(item, activeSession)) {
       body = (
         <ScreenFrame
-          module={{ id: item.id, label: item.label, screen: item.view, soon: false }}
-          session={session}
-          checkedIn={Boolean(session.checkedIn)}
+          module={{ id: item.id, label: item.label, screen: item.view, soon: Boolean(moduleById(item.id)?.soon) }}
+          session={activeSession}
+          checkedIn={Boolean(activeSession.checkedIn)}
           count={unread}
+          onSession={onSession}
           onAuthChange={onAuthChange}
         />
       );
@@ -67,14 +80,15 @@ export function MobileShell({ session, onAuthChange, unread, online }) {
     body = (
       <ScreenFrame
         module={current}
-        session={session}
-        checkedIn={Boolean(session.checkedIn)}
+        session={activeSession}
+        checkedIn={Boolean(activeSession.checkedIn)}
         count={unread}
+        onSession={onSession}
         onAuthChange={onAuthChange}
       />
     );
   } else {
-    body = <ModuleScreen module={current} route={route} session={session} checkedIn={Boolean(session.checkedIn)} />;
+    body = <ModuleScreen module={current} route={route} session={activeSession} checkedIn={Boolean(activeSession.checkedIn)} />;
   }
 
   const active = route.module === 'view' ? route.child : route.module;

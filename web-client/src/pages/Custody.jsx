@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Btn, Card, Field, Modal, PageHeader, Spinner, Table, Tabs, useAsync, useToast } from '../components.jsx';
+import { CustomFieldsForm } from '../components/CustomFieldsForm.jsx';
 import { fieldopsPost, listRecords } from '../lib/fieldops.js';
 
 const TYPES = ['ISSUE', 'HANDOVER', 'RETURN', 'GATE_PASS', 'RELEASE'];
@@ -135,7 +136,7 @@ function CustodyCreate({ toast, vehicles, onClose, onCreated }) {
   const directory = useAsync(() => fieldopsPost('/api/fieldops/directory', {}), []);
   const [form, setForm] = useState({
     vehicleId: '', custodyType: 'ISSUE', toUserId: '', toHubId: '',
-    odometer: '', fuelLevel: '', conditionNotes: '', signature: '', notes: ''
+    odometer: '', fuelLevel: '', conditionNotes: '', signature: '', notes: '', customFields: {}
   });
   const [busy, setBusy] = useState(false);
   const upd = (k, v) => setForm((f) => Object.assign({}, f, { [k]: v }));
@@ -195,6 +196,7 @@ function CustodyCreate({ toast, vehicles, onClose, onCreated }) {
         <Field label="Signature / acknowledgement"><input value={form.signature} onChange={(e) => upd('signature', e.target.value)} placeholder="Name or signed reference" /></Field>
         <Field label="Notes"><textarea rows={2} value={form.notes} onChange={(e) => upd('notes', e.target.value)} /></Field>
       </div>
+      <CustomFieldsForm entity="CUSTODY" value={form.customFields} onChange={(v) => upd('customFields', v)} />
     </Modal>
   );
 }

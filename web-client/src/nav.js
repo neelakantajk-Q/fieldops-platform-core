@@ -68,14 +68,15 @@ export const MODULE_ALIASES = {
   attendance: ['attendance'],
   team: ['team', 'map', 'performance', 'person360'],
   map: ['team', 'map'],
-  dealer: ['dealervisits', 'person360'],
-  dealervisits: ['dealervisits', 'person360'],
+  dealer: ['dealervisits', 'person360', 'dealers'],
+  dealers: ['dealers', 'dealervisits', 'masters'],
+  dealervisits: ['dealervisits', 'person360', 'dealers'],
   person360: ['person360', 'team'],
   vehicles: ['vehicles', 'uptime', 'repairs', 'custody', 'partextract'],
   uptime: ['uptime', 'vehicles', 'capa'],
   reports: ['reports', 'capa', 'billing'],
   notifications: ['notifications'],
-  masters: ['masters'],
+  masters: ['masters', 'dealers'],
   workflows: ['workflows'],
   capa: ['capa'],
   billing: ['billing', 'reports'],
@@ -90,7 +91,7 @@ export const MODULE_ALIASES = {
   performance: ['performance']
 };
 
-export const MODULE_NAMES = ['tasks', 'attendance', 'vehicles', 'team', 'map', 'reports', 'notifications', 'masters', 'workflows', 'capa', 'billing', 'repairs', 'assetchain', 'custody', 'parts', 'inventory', 'partextract', 'admin', 'platform', 'performance', 'dealer', 'dealervisits', 'person360'];
+export const MODULE_NAMES = ['tasks', 'attendance', 'vehicles', 'team', 'map', 'reports', 'notifications', 'masters', 'workflows', 'capa', 'billing', 'repairs', 'assetchain', 'custody', 'parts', 'inventory', 'partextract', 'admin', 'platform', 'performance', 'dealer', 'dealers', 'dealervisits', 'person360'];
 
 export function normalizeModule(value) {
   const raw = String(value || '').toLowerCase().replace(/^module[-_]?/, '').replace(/[-_]?view$/, '').trim();
