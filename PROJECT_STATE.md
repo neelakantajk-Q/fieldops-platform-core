@@ -13,7 +13,7 @@ Last updated: **2026-11-28**
 | 2026-11-28 | Added a clearly labeled demo job card `JC-DEMO-CAPA-001` and relinked `CAPA-26-DEMO-EXT`, 8D, warranty claim and 5 custody events to it; deployed `cc6a3f0` as `dep-dc5i1bs9v7es73alhit0`; verified sample CAPA job code, demo job card, 5 custody links and external open. | `backend/pb_migrations/1700000182_demo_capa_job_card.js` | `cc6a3f0` | live |
 | 2026-11-28 | Refreshed Android bundled portal assets to live bundle `index-Y9l1G9Tx.js` and rebuilt `FieldOps-v2.2.0-debug.apk`. | `app/android/app/src/main/assets/portal`, `FieldOps-v2.2.0-debug.apk` | `f709ad8` | Gradle `assembleDebug` OK |
 | 2026-11-29 | Short numbering applied: complaint `C{YY}{INITIALS}{NNNN}`, job card `J{YY}{INITIALS}{NNNN}` (both first+last initials), CAPA number = complaint number; demo job/CAPA relabeled to `J26TE0001` / `C26TE0001`; deployed `4d90205` as `dep-dc5s8ccipgvc73auv0fg` and verified live. | `backend/pb_hooks/record_defaults.pb.js`, `backend/pb_hooks/record_defaults_job_cards.pb.js`, `backend/pb_hooks/record_defaults_complaints.pb.js`, `backend/pb_hooks/capa_autocreate.pb.js`, `backend/pb_hooks/api_capa.pb.js`, `backend/pb_migrations/1700000183_short_numbering_capa_from_complaint.js`, `web-client/src/lib/utils.js`, `SCHEMA_MAPPING.md` | `4d90205` | live |
-| 2026-11-29 | Any HTTP 401 outside login now clears the saved session and dispatches `fieldops:session-ended`; `App.jsx` listens and renders Login instead of leaving a stale shell with a "Sign in again" toast. | `web-client/src/lib/pb.js`, `web-client/src/api.js`, `web-client/src/App.jsx` | uncommitted | `npm run build` OK |
+| 2026-11-29 | Any HTTP 401 outside login now clears the saved session and dispatches `fieldops:session-ended`; `App.jsx` listens and renders Login instead of leaving a stale shell with a "Sign in again" toast. Deployed `3c26c22` as `dep-dc5sl9d6e07s73c00gbg`; live JS `index-BBF6N8Ti.js`; Android portal rebuilt. | `web-client/src/lib/pb.js`, `web-client/src/api.js`, `web-client/src/App.jsx`, `app/android/app/src/main/assets/portal`, `FieldOps-v2.2.0-debug.apk` | `3c26c22` | live |
 ---
 
 ## 0. TL;DR — current snapshot
@@ -24,9 +24,9 @@ Last updated: **2026-11-28**
 | Render service | `fieldops-pb` · id `srv-dc1h5n2jnfac738ov5f0` |
 | Render repo / branch | `github.com/neelakantajk-Q/fieldops-platform-core` / `main` |
 | Render `autoDeploy` flag | `yes` but **GitHub pushes do NOT trigger deploys** (see §4) |
-| Live deploy | `dep-dc5s8ccipgvc73auv0fg` @ `4d90205` — **live** 2026-11-29 |
-| Live asset hash | `assets/index-GOpvLVc_.css` + `assets/index-Y9l1G9Tx.js` |
-| Source HEAD | `4d90205` |
+| Live deploy | `dep-dc5sl9d6e07s73c00gbg` @ `3c26c22` — **live** 2026-11-29 |
+| Live asset hash | `assets/index-GOpvLVc_.css` + `assets/index-BBF6N8Ti.js` |
+| Source HEAD | `3c26c22` |
 | PocketBase version | 0.22.32 |
 | GitHub Pages | **Retired** (workflow still present; only `main` may deploy) |
 | PocketBase Cloud (`wzc6…pwz5`) | **Retired** (`paused`, health 502) |
@@ -246,7 +246,7 @@ If the user's first message contains **`PUNCHHISTORY`**, read §10 first, then r
 12. Job-card blank-screen fix + demo data: `Jobs.jsx` now defines `selected`/`selectedId` and accepts `onNavigate`; migration `1700000181_capa_custody_sample_data.js` seeds `CAPA-26-DEMO-EXT`, external link `TOK-DEMO-CAPA-EXT-001` code `482913`, 8D, warranty claim `WC-26-DEMO-001`, and custody chain `SEED-CUST-DEMO-001..005`. Deployed as `e9e981b` / `dep-dc5hrkd6e07s73ar958g`; live smoke OK.
 13. Dedicated linked sample: `1700000182_demo_capa_job_card.js` creates job card `JC-DEMO-CAPA-001` and relinks CAPA/8D/warranty/custody to it. Deployed as `cc6a3f0` / `dep-dc5i1bs9v7es73alhit0`; verified live. Android portal bundle refreshed to `index-Y9l1G9Tx.js`; `FieldOps-v2.2.0-debug.apk` rebuilt.
 14. Short numbering: complaint `C{YY}{INITIALS}{NNNN}`, job card `J{YY}{INITIALS}{NNNN}` using first+last name initials (fallback short code), CAPA number = complaint number. Migration `1700000183_short_numbering_capa_from_complaint.js` relabels the demo job `J26TE0001` and CAPA/complaint `C26TE0001`. Deployed as `4d90205` / `dep-dc5s8ccipgvc73auv0fg`; live demo verified.
-15. Session expiry now wipes local session on any non-login HTTP 401 and renders the Login page (`onSessionExpired` in `lib/pb.js` + `fieldops:session-ended` listener in `App.jsx`). Build OK; not deployed yet.
+15. Session expiry now wipes local session on any non-login HTTP 401 and renders the Login page (`onSessionExpired` in `lib/pb.js` + `fieldops:session-ended` listener in `App.jsx`). Deployed as `3c26c22` / `dep-dc5sl9d6e07s73c00gbg`; APK rebuilt with `index-BBF6N8Ti.js`.
 
 **Demo data note:** the 4 live regions now have zones (North, South×2, East).
 
