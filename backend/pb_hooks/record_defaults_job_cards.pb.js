@@ -1,8 +1,8 @@
 ﻿/**
  * PocketBase Hook (0.22.x JSVM): server-authoritative job numbering.
  *
- *   job       JC-{YY}-{ENG4}-{NNNN}          per engineer + IST year
- *   complaint J{YY}{INITIALS}{NNNN}           per technician initials + IST year
+ *   job       J{YY}{INITIALS}{NNNN}          per technician initials + IST year
+ *   complaint C{YY}{INITIALS}{NNNN}          per technician initials + IST year
  *
  * Canonical 0.22 patterns only (mirrors seat_limit.pb.js / geofence_check.pb.js):
  *   - onRecordBeforeCreateRequest + plain $app.dao() reads/writes
@@ -138,13 +138,13 @@ onRecordBeforeCreateRequest((e) => {
         const ist = istNow();
         const y = ist.slice(0, 4);
 
-        // 4. Complaint number reservation: J{YY}{INITIALS}{NNNN}. The complaint
+        // 4. Complaint number reservation: C{YY}{INITIALS}{NNNN}. The complaint
         //    RECORD is created in the after-create hook below (no nested saves).
         //    The counter is shared per initials+year so two technicians with the
         //    same initials never collide on the global complaint_no index.
         if (!String(rec.get("complaint_id") || "").trim()) {
             const cn = nextSeq("cmp2:" + y + ":" + techInitials, "complaints:" + techInitials, ist.slice(0, 10));
-            rec.set("complaint_no", "J" + y.slice(2, 4) + techInitials + pad(cn, 4));
+            rec.set("complaint_no", "C" + y.slice(2, 4) + techInitials + pad(cn, 4));
         } else {
             let complaint = null;
             try { complaint = dao.findRecordById("complaints", String(rec.get("complaint_id"))); } catch (err) { complaint = null; }
@@ -152,9 +152,9 @@ onRecordBeforeCreateRequest((e) => {
             rec.set("complaint_no", complaint.get("complaint_no"));
         }
 
-        // 5. Job number: JC-{YY}-{ENG4}-{NNNN}, per engineer + IST year.
-        const n = nextSeq("job:" + y + ":" + engCode, "job_cards:" + engCode, ist.slice(0, 10));
-        rec.set("job_code", "JC-" + y.slice(2, 4) + "-" + engCode + "-" + pad(n, 4));
+        // 5. Job number: J{YY}{INITIALS}{NNNN}, shared per initials + IST year.
+        const n = nextSeq("job:" + y + ":" + techInitials, "job_cards:" + techInitials, ist.slice(0, 10));
+        rec.set("job_code", "J" + y.slice(2, 4) + techInitials + pad(n, 4));
 
     } catch (err) {
         if (err instanceof BadRequestError) throw err;

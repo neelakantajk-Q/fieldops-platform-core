@@ -38,24 +38,9 @@ onRecordAfterCreateRequest((e) => {
         const severity = isBreakdown ? "HIGH" : "MEDIUM";
         const category = isBreakdown ? "MACHINE" : "MATERIAL";
 
-        // CAPA number: CAPA-{YY}-{NNNN} per company + IST year.
-        const istYear = String(new Date(Date.now() + 19800000).getUTCFullYear()).slice(-2);
-        const key = "CAPA:" + (companyId || "ALL") + ":" + istYear;
-        let seq = 1;
-        const seqRows = dao.findRecordsByFilter("sequence_counters", "key = {:k}", "", 1, 0, { k: key }) || [];
-        if (seqRows.length) {
-            seq = (Number(seqRows[0].get("value")) || 0) + 1;
-            seqRows[0].set("value", seq);
-            dao.saveRecord(seqRows[0]);
-        } else {
-            const sc = new Record(dao.findCollectionByNameOrId("sequence_counters"));
-            sc.set("key", key);
-            sc.set("scope", companyId || "ALL");
-            sc.set("ist_date", String(new Date(Date.now() + 19800000).toISOString()).slice(0, 10));
-            sc.set("value", 1);
-            dao.saveRecord(sc);
-        }
-        const capaNo = "CAPA-" + istYear + "-" + String(seq).padStart(4, "0");
+        // CAPA number is the complaint number (C{YY}{INITIALS}{NNNN}).
+        const capaNo = String(job.get("complaint_no") || "");
+        if (!capaNo) return;
 
         const rec = new Record(dao.findCollectionByNameOrId("capa_records"));
         rec.set("company_id", companyId);

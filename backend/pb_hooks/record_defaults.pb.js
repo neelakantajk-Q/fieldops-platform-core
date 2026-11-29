@@ -2,8 +2,8 @@
  * PocketBase Hook (0.22.x JSVM): server-authoritative numbering + proof ledger.
  *
  * Locked scheme (2026-11-15, option A):
- *   job       JC-{YY}-{ENG4}-{NNNN}          per engineer + IST year
- *   complaint J{YY}{INITIALS}{NNNN}          per technician initials + IST year
+ *   job       J{YY}{INITIALS}{NNNN}          per technician initials + IST year
+ *   complaint C{YY}{INITIALS}{NNNN}          per technician initials + IST year
  *   capture   CAP-{YY}-{ENG4}-{NNNN}         per engineer + IST year
  *   expense   EXP-{YY}-{NNNN}                per company + IST year
  *

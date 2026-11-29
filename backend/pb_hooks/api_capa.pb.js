@@ -146,24 +146,9 @@ routerAdd("POST", "/api/fieldops/capa/:action", (c) => {
             .indexOf(String(body.rootCauseCategory || "").toUpperCase()) >= 0
             ? String(body.rootCauseCategory).toUpperCase() : "OTHER";
 
-        // CAPA number: CAPA-{YY}-{NNNN} per company + IST year.
-        const istYear = String(new Date(Date.now() + 19800000).getUTCFullYear()).slice(-2);
-        const key = "CAPA:" + (companyId || "ALL") + ":" + istYear;
-        let seq = 1;
-        const seqRows = dao.findRecordsByFilter("sequence_counters", "key = {:k}", "", 1, 0, { k: key });
-        if (seqRows && seqRows.length) {
-            seq = (Number(seqRows[0].get("value")) || 0) + 1;
-            seqRows[0].set("value", seq);
-            dao.saveRecord(seqRows[0]);
-        } else {
-            const sc = new Record(dao.findCollectionByNameOrId("sequence_counters"));
-            sc.set("key", key);
-            sc.set("scope", companyId || "ALL");
-            sc.set("ist_date", String(new Date(Date.now() + 19800000).toISOString()).slice(0, 10));
-            sc.set("value", 1);
-            dao.saveRecord(sc);
-        }
-        const capaNo = "CAPA-" + istYear + "-" + String(seq).padStart(4, "0");
+        // CAPA number is the complaint number (C{YY}{INITIALS}{NNNN}).
+        const capaNo = String(job.get("complaint_no") || "");
+        if (!capaNo) return c.json(400, { success: false, code: "VALIDATION", message: "Job has no complaint number." });
 
         const rec = new Record(dao.findCollectionByNameOrId("capa_records"));
         rec.set("company_id", companyId || String(job.get("company_id") || ""));
@@ -309,13 +294,9 @@ routerAdd("POST", "/api/fieldops/capa/:action", (c) => {
         if (companyId && String(job.get("company_id") || "") !== companyId) return c.json(403, { success: false, code: "FORBIDDEN", message: "Job is outside your company." });
         const severity = ["LOW", "MEDIUM", "HIGH", "CRITICAL"].indexOf(String(body.severity || "").toUpperCase()) >= 0 ? String(body.severity).toUpperCase() : "MEDIUM";
         const category = ["MAN_POWER", "MACHINE", "MATERIAL", "METHOD", "MEASUREMENT", "ENVIRONMENT", "PROCESS", "OTHER"].indexOf(String(body.rootCauseCategory || "").toUpperCase()) >= 0 ? String(body.rootCauseCategory).toUpperCase() : "OTHER";
-        const istYear = String(new Date(Date.now() + 19800000).getUTCFullYear()).slice(-2);
-        const seqKey = "CAPA:" + (companyId || "ALL") + ":" + istYear;
-        let seq = 1;
-        const seqRows = dao.findRecordsByFilter("sequence_counters", "key = {:k}", "", 1, 0, { k: seqKey }) || [];
-        if (seqRows && seqRows.length) { seq = (Number(seqRows[0].get("value")) || 0) + 1; seqRows[0].set("value", seq); dao.saveRecord(seqRows[0]); }
-        else { const sc = new Record(dao.findCollectionByNameOrId("sequence_counters")); sc.set("key", seqKey); sc.set("scope", companyId || "ALL"); sc.set("ist_date", String(new Date(Date.now() + 19800000).toISOString()).slice(0, 10)); sc.set("value", 1); dao.saveRecord(sc); }
-        const capaNo = "CAPA-" + istYear + "-" + String(seq).padStart(4, "0");
+        // CAPA number is the complaint number (C{YY}{INITIALS}{NNNN}).
+        const capaNo = String(job.get("complaint_no") || "");
+        if (!capaNo) return c.json(400, { success: false, code: "VALIDATION", message: "Job has no complaint number." });
         const rec = new Record(dao.findCollectionByNameOrId("capa_records"));
         rec.set("company_id", companyId || String(job.get("company_id") || ""));
         rec.set("hub_id", String(job.get("hub_id") || ""));

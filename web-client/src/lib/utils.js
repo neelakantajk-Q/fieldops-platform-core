@@ -95,13 +95,12 @@ export function getPosition(timeoutMs = 15000) {
   });
 }
 
-/** Sequential-ish job card code: JC-YYYYMM-HUB-XXXX */
-export function nextJobCode(hubCode, sequenceNumber) {
-  const now = new Date();
-  const ym = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`;
-  const hub = String(hubCode || 'HUB').replace(/[^A-Z0-9]/gi, '').slice(0, 4).toUpperCase() || 'HUB';
+/** Job card code preview: J{YY}{INITIALS}{NNNN} (server-authoritative). */
+export function nextJobCode(initials, sequenceNumber) {
+  const yy = String(new Date().getFullYear()).slice(-2);
+  const ini = String(initials || 'XX').replace(/[^A-Z]/gi, '').toUpperCase().slice(0, 2) || 'XX';
   const seq = String(sequenceNumber || 1).padStart(4, '0');
-  return `JC-${ym}-${hub}-${seq}`;
+  return `J${yy}${ini}${seq}`;
 }
 
 /**

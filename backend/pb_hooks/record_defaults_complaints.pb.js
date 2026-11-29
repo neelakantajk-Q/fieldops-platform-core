@@ -90,7 +90,7 @@ onModelBeforeCreate((e) => {
         const hub = dao.findRecordById("service_hubs", hubId);
 
         // Technician for initials: reported_by if present, else the first active
-        // technician in the hub. Standalone complaints still number J{YY}{INITIALS}{NNNN}.
+        // technician in the hub. Standalone complaints still number C{YY}{INITIALS}{NNNN}.
         let tech = null;
         const reportedBy = String(rec.get("reported_by") || "");
         if (reportedBy) { try { tech = dao.findRecordById("users", reportedBy); } catch (err) { tech = null; } }
@@ -120,7 +120,7 @@ onModelBeforeCreate((e) => {
         // per initials+year so duplicate initials never collide.
         const y = ist.slice(0, 4);
         const n = allocate("cmp2:" + y + ":" + techInitials, "complaints:" + techInitials, ist.slice(0, 10));
-        rec.set("complaint_no", "J" + y.slice(2, 4) + techInitials + pad(n, 4));
+        rec.set("complaint_no", "C" + y.slice(2, 4) + techInitials + pad(n, 4));
 
         if (!rec.get("company_id")) rec.set("company_id", hub.get("company_id"));
     } catch (err) {
