@@ -152,10 +152,16 @@ export function RepairCreate({ toast, onClose, onCreated, jobCardId }) {
   const [busy, setBusy] = useState(false);
   const upd = (k, v) => setForm((f) => Object.assign({}, f, { [k]: v }));
   const rows = vehicles.data || [];
+  const missingFields = [];
+  if (!form.reportedFault.trim()) missingFields.push('Reported fault');
+  if (!form.promisedAt) missingFields.push('Promised date');
+  if (!form.vendor.trim()) missingFields.push('Vendor');
+  if (!form.notes.trim()) missingFields.push('Notes');
+  if (!form.vehicleId && !jobCardId) missingFields.push('Vehicle');
+  const complete = missingFields.length === 0;
 
   const submit = async () => {
-    if (!form.reportedFault.trim()) { toast.push('Describe the reported fault.', 'bad'); return; }
-    if (!form.vehicleId && !jobCardId) { toast.push('Select a vehicle first.', 'bad'); return; }
+    if (!complete) { toast.push(`Complete all repair fields: ${missingFields.join(', ')}`, 'bad'); return; }
     setBusy(true);
     try {
       await fieldopsPost('/api/fieldops/repair/create', Object.assign({}, form, jobCardId ? { jobCardId: String(jobCardId) } : {}));
@@ -169,8 +175,9 @@ export function RepairCreate({ toast, onClose, onCreated, jobCardId }) {
     <Modal open wide title="New repair order" onClose={onClose}
       footer={<div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
         <Btn variant="ghost" onClick={onClose}>Cancel</Btn>
-        <Btn onClick={submit} disabled={busy}>Create</Btn>
+        <Btn onClick={submit} disabled={busy || !complete} title={complete ? '' : 'Complete all repair fields first'}>Create</Btn>
       </div>}>
+      {!complete ? <div className="hint-banner" style={{ marginBottom: 12 }}>Complete all repair fields before creating: {missingFields.join(', ')}.</div> : null}
       <Field label="Vehicle">
         <select value={form.vehicleId} onChange={(e) => upd('vehicleId', e.target.value)}>
           <option value="">Select a vehicle…</option>

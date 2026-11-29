@@ -134,6 +134,30 @@ routerAdd("POST", "/api/fieldops/repair/:action", (c) => {
             try { job = dao.findRecordById("job_cards", String(body.jobCardId)); }
             catch (err) { return c.json(400, { success: false, code: "VALIDATION", message: "jobCardId not found." }); }
         }
+        const missing = [];
+        if (!String(body.reportedFault || "").trim()) missing.push("Reported fault");
+        if (!String(body.promisedAt || "").trim()) missing.push("Promised date");
+        if (!String(body.vendor || "").trim()) missing.push("Vendor");
+        if (!String(body.notes || "").trim()) missing.push("Notes");
+        if (job) {
+            const linked = dao.findRecordsByFilter("capa_records", "job_card_id = {:j}", "", 1, 0, { j: job.id }) || [];
+            const linkedCapa = linked.length ? linked[0] : null;
+            const rootCause = String(job.get("root_cause") || (linkedCapa && linkedCapa.get("root_cause")) || "");
+            const resolution = String(job.get("resolution_notes") || (linkedCapa && linkedCapa.get("corrective_action")) || "");
+            const jobFields = [
+                ["client_id", "Client"], ["vehicle_id", "Vehicle number"], ["technician_id", "Assigned user"],
+                ["hub_id", "Hub"], ["checklist", "Checklist"], ["parts_used", "Parts used"],
+                ["service_notes", "Service notes"], ["remarks", "Remarks"]
+            ];
+            for (const pair of jobFields) {
+                if (!String(job.get(pair[0]) || "").trim()) missing.push(pair[1]);
+            }
+            if (!rootCause.trim()) missing.push("Root cause");
+            if (!resolution.trim()) missing.push("Resolution notes");
+        }
+        if (missing.length) {
+            return c.json(400, { success: false, code: "VALIDATION", message: "Complete all manager fields before creating a repair: " + missing.join(", ") });
+        }
         const vehicleId = String(body.vehicleId || (job ? job.get("vehicle_id") : "") || "");
         if (!vehicleId) return c.json(400, { success: false, code: "VALIDATION", message: "vehicleId or jobCardId required." });
         let vehicle;

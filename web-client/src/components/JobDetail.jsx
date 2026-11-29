@@ -24,7 +24,7 @@ function jobTone(status) {
   return 'warn';
 }
 
-export function JobDetail({ task, onClose, onEdit, onHold, checkedIn, onOpenTech, onOpenVehicle, onNewRepair, onSubmitTFR, now }) {
+export function JobDetail({ task, onClose, onEdit, onHold, checkedIn, onOpenTech, onOpenVehicle, onNewRepair, onSubmitTFR, managerReady, missingFields, now }) {
   if (!task) return null;
   const status = String(task.status || '-');
   const tone = jobTone(status);
@@ -40,6 +40,8 @@ export function JobDetail({ task, onClose, onEdit, onHold, checkedIn, onOpenTech
   const odoUnit = task.odometerUnit || 'km';
   const canEdit = typeof onEdit === 'function';
   const canHold = typeof onHold === 'function' && Boolean(checkedIn);
+  const missing = missingFields || [];
+  const ready = managerReady !== false && missing.length === 0;
 
   const Section = ({ title, children, defaultOpen }) => (
     <details className="jd-sec" open={defaultOpen}>
@@ -146,9 +148,14 @@ export function JobDetail({ task, onClose, onEdit, onHold, checkedIn, onOpenTech
         </div>
       </Section>
 
+      {!ready ? (
+        <div className="hint-banner" style={{ marginTop: 12 }}>
+          Complete manager fields before submitting: {missing.join(', ') || 'job details'}.
+        </div>
+      ) : null}
       <div className="jd-actions">
-        {typeof onNewRepair === 'function' ? <Btn size="sm" variant="ghost" onClick={() => onNewRepair(task)}>New repair</Btn> : null}
-        {typeof onSubmitTFR === 'function' ? <Btn size="sm" variant="ghost" onClick={() => onSubmitTFR(task)}>Submit TFR</Btn> : null}
+        {typeof onNewRepair === 'function' ? <Btn size="sm" variant="ghost" disabled={!ready} title={ready ? '' : 'Complete manager fields first'} onClick={() => onNewRepair(task)}>New repair</Btn> : null}
+        {typeof onSubmitTFR === 'function' ? <Btn size="sm" variant="ghost" disabled={!ready} title={ready ? '' : 'Complete manager fields first'} onClick={() => onSubmitTFR(task)}>Submit TFR</Btn> : null}
         {canEdit ? <Btn size="sm" variant="ghost" onClick={() => onEdit(task)}>Edit</Btn> : null}
         {canHold ? <Btn size="sm" variant="ghost" onClick={() => onHold(task)}>Hold</Btn> : null}
         {onClose ? <Btn size="sm" variant="ghost" onClick={onClose}>Close</Btn> : null}

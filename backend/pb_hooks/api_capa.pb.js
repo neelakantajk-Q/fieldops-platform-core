@@ -297,6 +297,32 @@ routerAdd("POST", "/api/fieldops/capa/:action", (c) => {
         // CAPA number is the complaint number (C{YY}{INITIALS}{NNNN}).
         const capaNo = String(job.get("complaint_no") || "");
         if (!capaNo) return c.json(400, { success: false, code: "VALIDATION", message: "Job has no complaint number." });
+
+        const linked = dao.findRecordsByFilter("capa_records", "job_card_id = {:j}", "", 1, 0, { j: job.id }) || [];
+        const linkedCapa = linked.length ? linked[0] : null;
+        const existingTfr = dao.findRecordsByFilter(
+            "capa_records", "job_card_id = {:j} && report_type = 'TFR_FIR'", "", 1, 0, { j: job.id }
+        ) || [];
+        if (existingTfr.length) {
+            return c.json(409, { success: false, code: "ALREADY_SUBMITTED", message: "TFR already submitted for this job.", item: shape(existingTfr[0]) });
+        }
+        const rootCause = String(job.get("root_cause") || (linkedCapa && linkedCapa.get("root_cause")) || "");
+        const resolution = String(job.get("resolution_notes") || (linkedCapa && linkedCapa.get("corrective_action")) || "");
+        const requiredJobFields = [
+            ["client_id", "Client"], ["vehicle_id", "Vehicle number"], ["technician_id", "Assigned user"],
+            ["hub_id", "Hub"], ["checklist", "Checklist"], ["parts_used", "Parts used"],
+            ["service_notes", "Service notes"], ["remarks", "Remarks"]
+        ];
+        const missing = [];
+        for (const pair of requiredJobFields) {
+            if (!String(job.get(pair[0]) || "").trim()) missing.push(pair[1]);
+        }
+        if (!rootCause.trim()) missing.push("Root cause");
+        if (!resolution.trim()) missing.push("Resolution notes");
+        if (missing.length) {
+            return c.json(400, { success: false, code: "VALIDATION", message: "Complete manager fields before submitting TFR: " + missing.join(", ") });
+        }
+
         const rec = new Record(dao.findCollectionByNameOrId("capa_records"));
         rec.set("company_id", companyId || String(job.get("company_id") || ""));
         rec.set("hub_id", String(job.get("hub_id") || ""));
@@ -309,11 +335,11 @@ routerAdd("POST", "/api/fieldops/capa/:action", (c) => {
         rec.set("created_by", String(job.get("technician_id") || user.id));
         rec.set("severity", severity);
         rec.set("root_cause_category", category);
-        rec.set("root_cause", String(body.problemDescription || ""));
-        rec.set("root_cause_summary", String(body.problemDescription || ""));
-        rec.set("containment_action", String(body.containmentAction || ""));
-        rec.set("corrective_action", String(body.correctiveAction || ""));
-        rec.set("preventive_action", String(body.preventiveAction || ""));
+        rec.set("root_cause", String(body.problemDescription || rootCause || ""));
+        rec.set("root_cause_summary", String(body.problemDescription || rootCause || ""));
+        rec.set("containment_action", String(body.containmentAction || job.get("checklist") || ""));
+        rec.set("corrective_action", String(body.correctiveAction || resolution || ""));
+        rec.set("preventive_action", String(body.preventiveAction || job.get("parts_used") || ""));
         rec.set("due_date", String(body.dueDate || ""));
         rec.set("notes", String(body.notes || ""));
         rec.set("opened_at", new Date().toISOString());

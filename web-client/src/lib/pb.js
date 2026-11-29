@@ -362,9 +362,12 @@ export async function pbCall(action, payload = {}) {
     case 'getTasks': {
       const f = [];
       if (payload.status && TO_PB[payload.status]) f.push(`status = "${TO_PB[payload.status]}"`);
-      const q = String(payload.query || payload.search || '').trim();
-      if (q) f.push(`(job_code ~ "${esc(q)}" || service_notes ~ "${esc(q)}" || plate_source ~ "${esc(q)}")`);
-      const res = await list('job_cards', { filter: f.join(' && '), expand: 'vehicle_id,technician_id,client_id,complaint_id,hub_id', sort: '-created' });
+      const res = await list('job_cards', {
+        filter: f.join(' && '),
+        expand: 'vehicle_id,technician_id,client_id,complaint_id,hub_id',
+        sort: '-created',
+        perPage: Number(payload.pageSize) || 500
+      });
       let dockets = [];
       try {
         const dk = await list('part_dockets', { filter: 'job_card_id != ""', sort: 'docket_date', perPage: 500 });
@@ -374,10 +377,22 @@ export async function pbCall(action, payload = {}) {
       for (const d of dockets) {
         (byJob[d.job_card_id] = byJob[d.job_card_id] || []).push(docketRow(d));
       }
+      let capas = [];
+      try {
+        const cp = await list('capa_records', { filter: 'job_card_id != ""', perPage: 500 });
+        capas = cp.items || [];
+      } catch (_) { capas = []; }
+      const capaByJob = {};
+      for (const cp of capas) {
+        if (!capaByJob[cp.job_card_id]) capaByJob[cp.job_card_id] = cp;
+      }
       return {
         ok: true,
         tasks: (res.items || []).map((t) => {
           const row = joinStatus(t);
+          const capa = capaByJob[t.id] || {};
+          row.rootCause = row.rootCause || capa.root_cause || '';
+          row.resolutionNotes = row.resolutionNotes || capa.corrective_action || '';
           row.dockets = byJob[t.id] || [];
           const th = row.dockets.find((d) => d.docketType === 'TH') || row.dockets[0];
           row.docketNo = th ? th.docketNo : '';
@@ -422,6 +437,26 @@ export async function pbCall(action, payload = {}) {
       const job = await findBy('job_cards', 'job_code', payload.jobId);
       if (!job) fail({ message: `Job ${payload.jobId} not found.` });
       const body = { status: TO_PB[payload.status] || 'IN_PROGRESS' };
+      if (String(payload.client || '').trim()) {
+        const clientRec = await findBy('clients', 'name', String(payload.client).trim());
+        if (!clientRec) fail({ message: `Client "${payload.client}" not found.` });
+        body.client_id = clientRec.id;
+      }
+      if (String(payload.vehicleNo || '').trim()) {
+        const vehicle = await findBy('vehicles', 'plate_no', String(payload.vehicleNo).trim());
+        if (!vehicle) fail({ message: `Vehicle "${payload.vehicleNo}" not found.` });
+        body.vehicle_id = vehicle.id;
+      }
+      if (String(payload.assignedUserId || '').trim()) {
+        const tech = await findUserByName(String(payload.assignedUserId).trim());
+        if (!tech) fail({ message: `Assigned user "${payload.assignedUserId}" not found.` });
+        body.technician_id = tech.id;
+      }
+      if (String(payload.hub || '').trim()) {
+        const hub = await findHubByName(String(payload.hub).trim());
+        if (!hub) fail({ message: `Hub "${payload.hub}" not found.` });
+        body.hub_id = hub.id;
+      }
       if (payload.status === 'Completed') {
         body.job_completed_at = new Date().toISOString();
         body.vehicle_released_at = new Date().toISOString();
@@ -437,6 +472,15 @@ export async function pbCall(action, payload = {}) {
       }
       if (payload.remarks !== undefined) body.remarks = payload.remarks;
       const rec = await patch('job_cards', job.id, body);
+      if (payload.rootCause !== undefined || payload.resolutionNotes !== undefined) {
+        const capas = await list('capa_records', { filter: `job_card_id = "${esc(job.id)}"`, perPage: 1 });
+        const capa = (capas.items || [])[0] || null;
+        const capaBody = {};
+        if (payload.rootCause !== undefined) capaBody.root_cause = String(payload.rootCause || '');
+        if (payload.resolutionNotes !== undefined) capaBody.corrective_action = String(payload.resolutionNotes || '');
+        if (capa) await patch('capa_records', capa.id, capaBody);
+        else await create('capa_records', Object.assign({ job_card_id: job.id, status: 'OPEN' }, capaBody));
+      }
       return { ok: true, job: joinStatus(Object.assign(rec, { expand: {} })) };
     }
     case 'jobHoldRequest': {
@@ -463,6 +507,14 @@ export async function pbCall(action, payload = {}) {
         await patch('job_cards', job.id, { delay_reason: payload.note || 'Hold rejected' });
       }
       return { ok: true };
+    }
+    case 'tfr-submit': {
+      const { data } = await pbFetch('/api/fieldops/capa/tfr-submit', {
+        method: 'POST',
+        body: Object.assign({ sessionToken: currentToken() }, payload || {})
+      });
+      if (!data || !data.success) fail(data || {}, 'TFR submission failed.');
+      return { ok: true, item: data.item };
     }
     case 'getHoldRequests': {
       const holds = await list('job_card_holds', { expand: 'job_card_id', sort: '-created' });

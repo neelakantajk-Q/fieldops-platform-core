@@ -20,6 +20,27 @@ const JOB_FIELDS_SCHEMA = [
   { key: "serviceNotes", label: "Service notes", type: "text" },
   { key: "resolutionNotes", label: "Resolution notes", type: "text" }
 ];
+const MANAGER_FIELDS = [
+  { key: 'client', label: 'Client' },
+  { key: 'vehicleNo', label: 'Vehicle number' },
+  { key: 'assignedUserId', label: 'Assigned user' },
+  { key: 'hubName', label: 'Hub' },
+  { key: 'checklist', label: 'Checklist' },
+  { key: 'partsUsed', label: 'Parts used' },
+  { key: 'serviceNotes', label: 'Service notes' },
+  { key: 'remarks', label: 'Remarks' },
+  { key: 'rootCause', label: 'Root cause' },
+  { key: 'resolutionNotes', label: 'Resolution notes' }
+];
+
+function managerMissing(task) {
+  if (!task) return [];
+  const missing = MANAGER_FIELDS.filter((f) => !String(task[f.key] == null ? '' : task[f.key]).trim()).map((f) => f.label);
+  if (['Delayed', 'Interrupted', 'OnHold', 'HoldRequested'].indexOf(String(task.status || '')) >= 0 || task.holdCategory) {
+    if (!String(task.delayReason || task.holdReason || '').trim()) missing.push('Delay reason');
+  }
+  return missing;
+}
 
 function elapsed(task, now) {
   if (!task) return '—';
@@ -92,7 +113,6 @@ export default function Jobs({ session, checkedIn, onNavigate }) {
   const toast = useToast();
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
-  const [query, setQuery] = useState({ status: '', search: '' });
   const [editing, setEditing] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [viewing, setViewing] = useState(null);
@@ -108,23 +128,37 @@ export default function Jobs({ session, checkedIn, onNavigate }) {
   }, []);
 
   const { data, loading, error, reload } = useAsync(
-    () => call('getTasks', { status: query.status, query: query.search, page: 1, pageSize: 200 }),
-    [query.status, query.search]
+    () => call('getTasks', { status, page: 1, pageSize: 500 }),
+    [status]
   );
 
-  const rows = ((data && data.tasks) || []).filter((r) => !type || (r.jobType || 'FIELD_SERVICE') === type);
+  const q = search.trim().toLowerCase();
+  const rows = ((data && data.tasks) || []).filter((r) => {
+    if (type && (r.jobType || 'FIELD_SERVICE') !== type) return false;
+    if (!q) return true;
+    return [r.jobId, r.complaintNo, r.vehicleNo, r.vin, r.client, r.assignedUserId, r.assignedUserName,
+      r.serviceNotes, r.remarks, r.checklist, r.partsUsed, r.rootCause, r.hubName]
+      .some((v) => String(v == null ? '' : v).toLowerCase().indexOf(q) >= 0);
+  });
   const selected = rows.find((r) => String(r.jobId) === String(selectedId)) || null;
+  const selectedMissing = selected ? managerMissing(selected) : [];
+  const selectedReady = selectedMissing.length === 0;
 
   async function submitTFR(task) {
+    const missing = managerMissing(task);
+    if (missing.length) {
+      toast.push(`Complete manager fields first: ${missing.join(', ')}`, 'bad');
+      return;
+    }
     try {
       const res = await call('tfr-submit', {
         jobCardId: task.recordId,
         severity: task.severity || 'MEDIUM',
         rootCauseCategory: task.rootCauseCategory || 'OTHER',
         problemDescription: task.serviceNotes || task.remarks || task.rootCause || '',
-        containmentAction: '',
-        correctiveAction: '',
-        preventiveAction: '',
+        containmentAction: task.checklist || '',
+        correctiveAction: task.resolutionNotes || task.rootCause || '',
+        preventiveAction: task.partsUsed || '',
         dueDate: ''
       });
       toast.push(`TFR submitted (${res.item && res.item.capaNo ? res.item.capaNo : 'CAPA'})`, 'ok');
@@ -235,8 +269,8 @@ export default function Jobs({ session, checkedIn, onNavigate }) {
               <option value="FIELD_SERVICE">Field service</option>
               <option value="HUB_REPAIR">Hub repair</option>
             </select>
-            <input placeholder="Search job / vehicle / client" value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 220 }} />
-            <Btn size="sm" variant="ghost" onClick={() => setQuery({ status, search: search.trim() })}>Apply</Btn>
+            <input placeholder="Search job / vehicle / client / notes" value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 260 }} />
+            <Btn size="sm" variant="ghost" disabled={!status && !type && !search} onClick={() => { setStatus(''); setType(''); setSearch(''); }}>Clear</Btn>
           </div>
         }>
         {error ? <div className="hint-banner" style={{ margin: 16 }}>{error.message}</div> : null}
@@ -283,6 +317,8 @@ export default function Jobs({ session, checkedIn, onNavigate }) {
               onClose={() => setSelectedId('')}
               onOpenTech={(techId) => { try { onNavigate?.('person360'); } catch (_) { } }}
               onOpenVehicle={(vehId) => { try { onNavigate?.('vehicles'); } catch (_) { } }}
+              managerReady={selectedReady}
+              missingFields={selectedMissing}
               onNewRepair={(t) => { setRepairJob(t); setRepairOpen(true); }}
               onSubmitTFR={(t) => { void submitTFR(t); }}
             />
@@ -300,7 +336,7 @@ export default function Jobs({ session, checkedIn, onNavigate }) {
         onSaved={() => { setModalOpen(false); reload(); }}
       />
       {repairOpen && repairJob ? (
-        <RepairCreate jobCardId={repairJob.recordId || repairJob.id} onClose={() => setRepairOpen(false)} onCreated={() => { setRepairOpen(false); reload(); }} />
+        <RepairCreate toast={toast} jobCardId={repairJob.recordId || repairJob.id} onClose={() => setRepairOpen(false)} onCreated={() => { setRepairOpen(false); reload(); }} />
       ) : null}
     </>
   );
@@ -309,7 +345,7 @@ export default function Jobs({ session, checkedIn, onNavigate }) {
 function JobModal({ open, task, session, checkedIn, onClose, onSaved }) {
   const toast = useToast();
   const editing = Boolean(task && task.jobId);
-  const [form, setForm] = useState({ remarks: task?.remarks || '', endOdometer: task && task.endOdometer != null ? String(task.endOdometer) : '' });
+  const [form, setForm] = useState({ remarks: task?.remarks || '', hub: task?.hubName || '', endOdometer: task && task.endOdometer != null ? String(task.endOdometer) : '' });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
 
