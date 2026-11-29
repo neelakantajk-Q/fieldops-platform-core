@@ -12,6 +12,12 @@ import logo from './assets/quantum-logo.png';
 
 function App() {
   const [authed, setAuthed] = useState(isAuthenticated());
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const end = () => setAuthed(false);
+    window.addEventListener('fieldops:session-ended', end);
+    return () => window.removeEventListener('fieldops:session-ended', end);
+  }, []);
   const view = typeof window === 'undefined' ? '' : String(window.location.hash || '').replace(/^#\/?/, '').trim();
   const isExternal = view.startsWith('external/capa');
   if (isExternal) {

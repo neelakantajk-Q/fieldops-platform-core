@@ -9,6 +9,12 @@
 import { getApiBaseUrl } from '../config.js';
 import { sha256Hex, deviceUuid, clientRequestId, todayISO } from './utils.js';
 
+let sessionExpiredHandler = null;
+
+export function onSessionExpired(handler) {
+  sessionExpiredHandler = handler;
+}
+
 export class PbError extends Error {
   constructor(message, response) {
     super(message);
@@ -39,6 +45,10 @@ export async function pbFetch(path, { method = 'GET', body, headers = {}, base }
     });
   } catch (err) {
     throw new PbError('Network error — check the PocketBase URL and your connection.');
+  }
+  if (res.status === 401 && !String(path).endsWith('/api/fieldops/login')) {
+    setToken('');
+    if (sessionExpiredHandler) sessionExpiredHandler();
   }
   let data = null;
   try { data = await res.json(); } catch (_) { /* maybe empty */ }

@@ -5,7 +5,7 @@
  * self-hosted) through the adapter in lib/pb.js. The same login/CRUD
  * contract is kept so pages stay backend-agnostic.
  */
-import { pbCall, pbLogin, pbLogout, setToken, PbError } from './lib/pb.js';
+import { pbCall, pbLogin, pbLogout, setToken, PbError, onSessionExpired } from './lib/pb.js';
 
 export class ApiError extends PbError {}
 export { pbLogin };
@@ -33,6 +33,11 @@ export function saveSession(next) {
 export function clearSession() {
   return saveSession(null);
 }
+
+onSessionExpired(() => {
+  clearSession();
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('fieldops:session-ended'));
+});
 
 export function currentSession() {
   return session;
