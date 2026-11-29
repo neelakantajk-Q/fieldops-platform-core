@@ -18,7 +18,7 @@ Last updated: **2026-11-29**
 | 2026-11-29 | Job-card detail panel now sticks while scrolling the job list; detail card scrolls internally on desktop and becomes static on narrow screens. | `web-client/src/pages/Jobs.jsx`, `web-client/src/styles.css` | `0ead487` | live `dep-dc5u73k9v7es73c1nhlg`; build OK |
 | 2026-11-29 | Merged Team/Live Map into one Teams tab with an in-page Teams/Maps toggle; added map Edit mode with clickable hub markers, editable hub details, hub in-charge editor and bulk people transfer/assign. Added guarded `/api/fieldops/hub-update`. | `backend/pb_hooks/api_fieldops.pb.js`, `web-client/src/lib/pb.js`, `web-client/src/pages/TeamsWorkspace.jsx`, `web-client/src/pages/Map.jsx`, `web-client/src/pages/Team.jsx`, `web-client/src/components/MapHubEditor.jsx`, `web-client/src/nav.js`, `web-client/src/App.jsx`, `web-client/src/mobile/tree.js`, `web-client/src/mobile/util.js`, `web-client/src/styles.css`, APK portal/APK | `0ead487` | live `dep-dc5u73k9v7es73c1nhlg`; health 200; bundle strings verified; hub-update guard 401/404 OK |
 | 2026-11-29 | Post-deploy checks: APK contains `index-6YkdlUbw.css` + `index-Cw7T3RJd.js`; `alert-broadcast` reassignment payload accepted with `applied=0`/`notified=0` on invalid IDs; continuity updated. | `PROJECT_STATE.md` | pending | APK zip index verified; live smoke OK |
-| 2026-11-29 | Fixed job search to filter instantly across job code, complaint, vehicle/VIN, client, technician, notes, checklist, parts, root cause and hub; wired missing `tfr-submit` adapter; repaired `RepairCreate` toast wiring; required complete manager fields before repair/TFR; persisted edited client/vehicle/user/hub/root cause/resolution notes; added backend validation and duplicate-TFR guard. | `web-client/src/pages/Jobs.jsx`, `web-client/src/lib/pb.js`, `web-client/src/components/JobDetail.jsx`, `web-client/src/pages/Repairs.jsx`, `backend/pb_hooks/api_capa.pb.js`, `backend/pb_hooks/api_asset_flow.pb.js`, APK portal/APK | pending | `node --check` OK; `npm run build` OK (`index-CLtlvQP7.js`); `assembleDebug` OK |
+| 2026-11-29 | Fixed job search to filter instantly across job code, complaint, vehicle/VIN, client, technician, notes, checklist, parts, root cause and hub; wired missing `tfr-submit` adapter; repaired `RepairCreate` toast wiring; required complete manager fields before repair/TFR; persisted edited client/vehicle/user/hub/root cause/resolution notes; added backend validation and duplicate-TFR guard. | `web-client/src/pages/Jobs.jsx`, `web-client/src/lib/pb.js`, `web-client/src/components/JobDetail.jsx`, `web-client/src/pages/Repairs.jsx`, `backend/pb_hooks/api_capa.pb.js`, `backend/pb_hooks/api_asset_flow.pb.js`, APK portal/APK | `27b44b6` | live `dep-dc5uir17lnhs73ddi72g`; health 200; bundle strings verified; TFR/repair 400 validation messages verified; `assembleDebug` OK |
 ---
 
 ## 0. TL;DR — current snapshot
@@ -29,9 +29,9 @@ Last updated: **2026-11-29**
 | Render service | `fieldops-pb` · id `srv-dc1h5n2jnfac738ov5f0` |
 | Render repo / branch | `github.com/neelakantajk-Q/fieldops-platform-core` / `main` |
 | Render `autoDeploy` flag | `yes` but **GitHub pushes do NOT trigger deploys** (see §4) |
-| Live deploy | `dep-dc5u73k9v7es73c1nhlg` @ `0ead487` — **live** 2026-11-29 |
-| Live asset hash | `assets/index-6YkdlUbw.css` + `assets/index-Cw7T3RJd.js` |
-| Source HEAD | `main` HEAD docs-only after `0ead487`; live code `0ead487` |
+| Live deploy | `dep-dc5uir17lnhs73ddi72g` @ `27b44b6` — **live** 2026-11-29 |
+| Live asset hash | `assets/index-6YkdlUbw.css` + `assets/index-CLtlvQP7.js` |
+| Source HEAD | `main` HEAD docs-only after `27b44b6`; live code `27b44b6` |
 | PocketBase version | 0.22.32 |
 | GitHub Pages | **Retired** (workflow still present; only `main` may deploy) |
 | PocketBase Cloud (`wzc6…pwz5`) | **Retired** (`paused`, health 502) |
@@ -259,7 +259,7 @@ If the user's first message contains **`PUNCHHISTORY`**, read §10 first, then r
 16. Missing 28 Nov attendance: live DB, Drive backup (`fieldops_latest.zip`) and all collections have no records after 26 Nov; user used APK on Render and saw native success. Fixed `entrypoint.sh` so deploys no longer restore stale Drive data over newer local data. Deployed as `0bd82b6` / `dep-dc5tan4ipgvc73b2lkl0`; next: take one fresh APK punch and confirm it survives a redeploy.
 17. Job-card detail panel is sticky on desktop (`jobs-detail-sticky`, top 96px, internal scroll) and static below 1100px; shipped in `0ead487` / `dep-dc5u73k9v7es73c1nhlg`.
 18. Teams/Maps workspace: single nav item `Teams` with a SegTabs toggle; map Edit mode opens hub detail/in-charge/people transfer editor. Shipped in `0ead487` / `dep-dc5u73k9v7es73c1nhlg`; reassignment API payload accepted. Still needs manual UI smoke test with admin: toggle views, click a hub, edit hub, save manager, transfer one person.
-19. Job card search + TFR/repair: search now filters locally across all displayed fields; TFR adapter now calls `/api/fieldops/capa/tfr-submit`; repair/TFR buttons stay disabled until manager fields are complete. Pending deploy; after deploy test search by plate/client/notes, edit a job to fill all fields, then submit TFR and create a repair.
+19. Job card search + TFR/repair: search now filters locally across all displayed fields; TFR adapter now calls `/api/fieldops/capa/tfr-submit`; repair/TFR buttons stay disabled until manager fields are complete. Shipped in `27b44b6` / `dep-dc5uir17lnhs73ddi72g`; backend validation messages verified. Still needs manual UI test: search by plate/client/notes, edit a job to fill all fields, then submit TFR and create a repair.
 
 **Demo data note:** the 4 live regions now have zones (North, South×2, East).
 
