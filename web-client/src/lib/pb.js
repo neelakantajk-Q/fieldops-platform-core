@@ -347,6 +347,17 @@ export async function pbLogout() {
   return { ok: true, loggedOut: true };
 }
 
+async function mastersFetch(section, action, payload = {}) {
+  const { data, ok } = await pbFetch(`/api/fieldops/${section}/${action}`, {
+    method: 'POST',
+    body: Object.assign({ sessionToken: currentToken() }, payload)
+  });
+  if (!ok || !data || data.success === false) {
+    fail(data || {}, data && data.message ? data.message : 'Master-data request failed.');
+  }
+  return Object.assign({ ok: true }, data);
+}
+
 /* Maps portal actions to PocketBase calls. */
 export async function pbCall(action, payload = {}) {
   switch (action) {
@@ -720,7 +731,9 @@ export async function pbCall(action, payload = {}) {
       return data;
     }
     case 'dealersList': {
-      const res = await list('dealers', { filter: payload.query ? `name ~ "${esc(payload.query)}"` : '', sort: 'name' });
+      const q = esc(String(payload.query || '').trim());
+      const filter = q ? `(name ~ "${q}" || dealer_code ~ "${q}" || search_text ~ "${q}")` : '';
+      const res = await list('dealers', { filter, sort: 'name' });
       return { ok: true, dealers: res.items || [] };
     }
     case 'dealerLocationsList': {
@@ -796,8 +809,9 @@ export async function pbCall(action, payload = {}) {
 
     /* ---- fleet ---- */
     case 'vehicleList': {
-      const q = String(payload.query || '').trim();
-      const res = await list('vehicles', { filter: q ? `plate_no ~ "${esc(q)}"` : '', sort: '-created' });
+      const q = esc(String(payload.query || '').trim());
+      const filter = q ? `(plate_no ~ "${q}" || vin ~ "${q}" || search_text ~ "${q}")` : '';
+      const res = await list('vehicles', { filter, sort: '-created' });
       const d = await directory();
       return { ok: true, vehicles: (res.items || []).map((v) => toVehicle(v, d.hubs)) };
     }
@@ -1340,6 +1354,72 @@ export async function pbCall(action, payload = {}) {
         }
       };
     }
+    /* ---- masters / ERP ---- */
+    case 'masterDealerList':
+      return mastersFetch('masters', 'dealer-list', { query: payload.query || '' });
+    case 'masterDealerSearch':
+      return mastersFetch('masters', 'dealer-search', { query: payload.query || '', limit: payload.limit || 30 });
+    case 'masterDealerGet':
+      return mastersFetch('masters', 'dealer-get', { id: payload.id });
+    case 'masterDealerUpsert':
+      return mastersFetch('masters', 'dealer-upsert', payload);
+    case 'masterDealerArchive':
+      return mastersFetch('masters', 'dealer-archive', { id: payload.id, active: payload.active !== false });
+    case 'masterLocationList':
+      return mastersFetch('masters', 'location-list', { dealerId: payload.dealerId || '', query: payload.query || '' });
+    case 'masterLocationUpsert':
+      return mastersFetch('masters', 'location-upsert', payload);
+    case 'masterGeocode':
+      return mastersFetch('masters', 'geocode', {
+        address: payload.address, city: payload.city, state: payload.state, pincode: payload.pincode,
+        locationId: payload.locationId || '', save: Boolean(payload.save)
+      });
+    case 'masterGeocodePending':
+      return mastersFetch('masters', 'geocode-pending', { limit: payload.limit || 25 });
+    case 'masterVehicleList':
+      return mastersFetch('masters', 'vehicle-list', { query: payload.query || '', dealerId: payload.dealerId || '' });
+    case 'masterVehicleUpsert':
+      return mastersFetch('masters', 'vehicle-upsert', payload);
+    case 'masterVehicleArchive':
+      return mastersFetch('masters', 'vehicle-archive', { id: payload.id, active: payload.active !== false });
+    case 'masterDeviceList':
+      return mastersFetch('masters', 'device-list', { query: payload.query || '', vehicleId: payload.vehicleId || '' });
+    case 'masterDeviceUpsert':
+      return mastersFetch('masters', 'device-upsert', payload);
+    case 'masterDeviceArchive':
+      return mastersFetch('masters', 'device-archive', { id: payload.id, active: payload.active !== false });
+    case 'masterOptionsList':
+      return mastersFetch('masters', 'options-list', {
+        listKey: payload.listKey || payload.type || '', activeOnly: payload.activeOnly !== false
+      });
+    case 'masterOptionsUpsert':
+      return mastersFetch('masters', 'options-upsert', payload);
+    case 'masterOptionsArchive':
+      return mastersFetch('masters', 'options-archive', { id: payload.id, active: payload.active !== false });
+    case 'masterFieldsList':
+      return mastersFetch('masters', 'fields-list', { entity: payload.entity });
+    case 'masterFieldsUpsert':
+      return mastersFetch('masters', 'fields-upsert', payload);
+    case 'masterFieldsArchive':
+      return mastersFetch('masters', 'fields-archive', { id: payload.id, active: payload.active !== false });
+    case 'masterMappingsList':
+      return mastersFetch('masters', 'mappings-list', { entity: payload.entity });
+    case 'masterMappingsUpsert':
+      return mastersFetch('masters', 'mappings-upsert', payload);
+    case 'masterImportTemplate':
+      return mastersFetch('master-import', 'template', { entity: payload.entity, format: payload.format || 'xlsx' });
+    case 'masterImportValidate':
+      return mastersFetch('master-import', 'validate', {
+        entity: payload.entity, rows: payload.rows || [], mode: payload.mode || 'UPSERT',
+        fileName: payload.fileName || '', mapping: payload.mapping || {}, profileId: payload.profileId || ''
+      });
+    case 'masterImportApply':
+      return mastersFetch('master-import', 'apply', { batchId: payload.batchId });
+    case 'masterImportBatches':
+      return mastersFetch('master-import', 'batches', { entity: payload.entity || '', limit: payload.limit || 50 });
+    case 'masterImportReport':
+      return mastersFetch('master-import', 'report', { batchId: payload.batchId });
+
     case 'saveDynamicField': case 'runFinancialClosing': case 'exportMisPackage':
     case 'broadcastSync': case 'broadcastNotification':
     case 'getCaptureFeed': case 'getJobAudit': case 'getAttendanceProofBundle':

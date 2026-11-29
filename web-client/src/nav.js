@@ -51,7 +51,7 @@ export const NAV = [
     { id: 'custody', label: 'Asset Custody', min: 1, view: Custody },
     { id: 'inventory', label: 'Inventory', min: 2, view: Inventory },
     { id: 'partextract', label: 'Part Extraction', min: 1, view: PartExtract },
-    { id: 'masters', label: 'Master Data', min: 2, view: Masters }
+    { id: 'masters', label: 'Masters', min: 2, view: Masters }
   ]},
   { section: 'Administration', items: [
     { id: 'workflows', label: 'Workflows', min: 2, view: Workflows },

@@ -423,7 +423,7 @@ export const MODULES = [
   { id: 'performance', label: 'Hub Performance', short: 'PF', icon: 'chart', tone: 'violet', min: 2, screen: Performance },
   { id: 'dealervisits', label: 'Dealer Visits', short: 'DV', icon: 'route', tone: 'teal', min: 2, screen: DealerVisits },
   { id: 'person360', label: 'Person 360', short: 'P3', icon: 'users', tone: 'violet', min: 2, screen: Person360 },
-  { id: 'masters', label: 'Master Data', short: 'MD', icon: 'grid', tone: 'slate', min: 2, screen: Masters },
+  { id: 'masters', label: 'Masters', short: 'MD', icon: 'grid', tone: 'slate', min: 2, screen: Masters },
   { id: 'workflows', label: 'Workflows', short: 'WF', icon: 'route', tone: 'slate', min: 2, screen: Workflows },
   { id: 'admin', label: 'Admin Panel', short: 'AD', icon: 'settings', tone: 'rose', min: 4, screen: Admin },
   { id: 'platform', label: 'Platform Console', short: 'PL', icon: 'shield', tone: 'slate', min: 4, screen: Platform }

@@ -37,6 +37,35 @@ function hubIcon() {
   });
 }
 
+function dealerCategory(row) {
+  const b2b = row && (row.is_b2b === true || row.is_b2b === 'true' || row.is_b2b === 1);
+  const b2c = row && (row.is_b2c === true || row.is_b2c === 'true' || row.is_b2c === 1);
+  if (b2b && b2c) return 'BOTH';
+  if (b2b) return 'B2B';
+  if (b2c) return 'B2C';
+  return 'INACTIVE';
+}
+
+function dealerColor(row) {
+  const c = dealerCategory(row);
+  if (c === 'B2B') return '#2563eb';
+  if (c === 'B2C') return '#16a34a';
+  if (c === 'BOTH') return '#7c3aed';
+  return '#6b7280';
+}
+
+function dealerIcon(row, primary) {
+  const color = dealerColor(row);
+  const size = primary ? 26 : 16;
+  const symbol = primary ? '★' : '●';
+  return L.divIcon({
+    className: '',
+    html: `<span style="display:flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;border-radius:${primary ? '9px' : '50%'};background:${color};color:#fff;font:${primary ? 15 : 12}px/1 Arial;border:2px solid #fff;box-shadow:0 2px 8px rgba(15,23,42,.45)">${symbol}</span>`,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2]
+  });
+}
+
 function recent(iso, minutes) {
   const t = Date.parse(iso || '');
   return isFinite(t) && Date.now() - t <= minutes * 60 * 1000;
@@ -92,12 +121,16 @@ export default function LiveMap({ session, headerActions, onOpenHub }) {
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
   const [selectedHub, setSelectedHub] = useState('');
+  const [dealerState, setDealerState] = useState('');
   const canEditTeams = ['Administrator', 'Platform'].indexOf(session.role) >= 0;
+  const canReadMasters = (RANKS[session.role] || 0) >= 2;
   const live = useAsync(() => call('getLiveLocations', {}), []);
   const trail = useAsync(() => call('getTelemetry', { limit: 500 }), []);
   const team = useAsync(() => call('getUsers', {}), []);
   const masters = useAsync(() => (canEditTeams ? call('mastersList', {}) : Promise.resolve({ hubs: [], regions: [] })), [canEditTeams]);
   const org = useAsync(() => (canEditTeams ? call('getOrgTree', {}) : Promise.resolve({ people: [], regions: [], hubs: [] })), [canEditTeams]);
+  const masterDealers = useAsync(() => (canReadMasters ? call('masterDealerList', {}) : Promise.resolve({ dealers: [] })), [canReadMasters]);
+  const masterLocations = useAsync(() => (canReadMasters ? call('masterLocationList', {}) : Promise.resolve({ locations: [] })), [canReadMasters]);
 
   const locations = (live.data && live.data.locations) || [];
   const hubs = (live.data && live.data.hubs) || [];
@@ -115,6 +148,12 @@ export default function LiveMap({ session, headerActions, onOpenHub }) {
     return { ...detail, ...h, regionId: detail.regionId || h.regionId || '' };
   });
   const editableUsers = teamUsers.filter((u) => canManage(actor, u));
+  const dealerRows = (masterDealers.data && masterDealers.data.dealers) || [];
+  const dealerById = dealerRows.reduce((acc, d) => { acc[d.id] = d; return acc; }, {});
+  const dealerLocations = ((masterLocations.data && masterLocations.data.locations) || [])
+    .filter((l) => !dealerState || l.state === dealerState);
+  const dealerStates = Array.from(new Set(((masterLocations.data && masterLocations.data.locations) || [])
+    .map((l) => l.state).filter(Boolean))).sort();
 
   useEffect(() => { draftRef.current = draft; }, [draft]);
 
@@ -194,6 +233,20 @@ export default function LiveMap({ session, headerActions, onOpenHub }) {
           .bindPopup(`<strong>${u.name}</strong><br>${u.pts.length} trail points`);
         bounds.push(u.pts[0], u.pts[u.pts.length - 1]);
       });
+    } else if (mode === 'Dealers') {
+      dealerLocations.forEach((loc) => {
+        const lat = Number(loc.latitude), lng = Number(loc.longitude);
+        if (!isFinite(lat) || !isFinite(lng) || (lat === 0 && lng === 0)) return;
+        const dealer = dealerById[loc.dealer_id] || {};
+        const primary = loc.is_primary === true || loc.is_primary === 'true' || String(loc.location_type || '').toUpperCase() === 'PRIMARY';
+        L.marker([lat, lng], { icon: dealerIcon(dealer, primary) }).addTo(layer).bindPopup(
+          `<strong>${dealer.name || loc.dealer_name || 'Dealer'}</strong><br>` +
+          `${loc.name || 'Location'} · ${loc.location_type || 'SITE'}<br>` +
+          `${dealerCategory(dealer)} · ${primary ? 'PRIMARY' : 'BRANCH'}<br>` +
+          `${[loc.address, loc.city, loc.state, loc.pincode].filter(Boolean).join(', ')}`
+        );
+        bounds.push([lat, lng]);
+      });
     } else {
       locations.forEach((p) => {
         const fresh = recent(p.at, 15);
@@ -211,7 +264,7 @@ export default function LiveMap({ session, headerActions, onOpenHub }) {
     }
 
     if (bounds.length) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
-  }, [live.data, trail.data, mode, team.data]);
+  }, [live.data, trail.data, mode, team.data, masterDealers.data, masterLocations.data, dealerState]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -299,6 +352,7 @@ export default function LiveMap({ session, headerActions, onOpenHub }) {
   }
 
   const tabs = [{ id: 'Latest', label: 'Latest' }, { id: 'Trails', label: 'Trails' }];
+  if (canReadMasters) tabs.push({ id: 'Dealers', label: 'Dealers' });
   if (canEditGeofence) tabs.push({ id: 'Geofences', label: 'Geofences' });
   if (canEditTeams) tabs.push({ id: 'Edit', label: 'Edit' });
 
@@ -311,7 +365,7 @@ export default function LiveMap({ session, headerActions, onOpenHub }) {
         actions={(
           <>
             {headerActions}
-            <button className="btn ghost sm" onClick={() => { live.reload(); trail.reload(); team.reload(); masters.reload(); org.reload(); }}>REFRESH</button>
+            <button className="btn ghost sm" onClick={() => { live.reload(); trail.reload(); team.reload(); masters.reload(); org.reload(); masterDealers.reload(); masterLocations.reload(); }}>REFRESH</button>
             <button className={`btn ${auto ? '' : 'ghost'} sm`} onClick={() => setAuto((v) => !v)}>
               {auto ? 'AUTO 60s ON' : 'AUTO OFF'}
             </button>
@@ -324,6 +378,19 @@ export default function LiveMap({ session, headerActions, onOpenHub }) {
         <span className="chip warn">{stale} stale</span>
         <span className={`chip ${mock ? 'bad' : 'neutral'}`}>{mock} mock flags</span>
         <span className="chip neutral">{hubs.length} hubs</span>
+        {mode === 'Dealers' ? (
+          <>
+            <select value={dealerState} onChange={(e) => setDealerState(e.target.value)}>
+              <option value="">All dealer states</option>
+              {dealerStates.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+            <span className="chip neutral">{dealerLocations.length} dealer sites</span>
+            <span className="small"><span style={{ color: '#2563eb' }}>★ ●</span> B2B</span>
+            <span className="small"><span style={{ color: '#16a34a' }}>★ ●</span> B2C</span>
+            <span className="small"><span style={{ color: '#7c3aed' }}>★ ●</span> BOTH</span>
+            <span className="small"><span style={{ color: '#6b7280' }}>★ ●</span> INACTIVE</span>
+          </>
+        ) : null}
         {mode === 'Geofences' ? <span className="chip neutral">{teamUsers.length} user zones</span> : null}
       </div>
 

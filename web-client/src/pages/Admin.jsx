@@ -216,7 +216,6 @@ function UserModal({ user, session, onClose, onSaved }) {
 const CONFIG_FIELDS = [
   { key: 'gemini_api_key', label: 'Google Gemini API key', secret: true, hint: 'Powers voice-to-text and handwriting OCR. Stored server-side; shown masked.' },
   { key: 'gemini_model', label: 'Gemini model', placeholder: 'gemini-2.5-flash' },
-  { key: 'google_maps_api_key', label: 'Google Maps API key', secret: true },
   { key: 'drive_client_id', label: 'Drive OAuth client ID', secret: true },
   { key: 'drive_client_secret', label: 'Drive OAuth client secret', secret: true },
   { key: 'drive_refresh_token', label: 'Drive refresh token', secret: true },
