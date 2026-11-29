@@ -102,17 +102,45 @@ function dataUrlToBlob(dataUrl) {
   return new Blob([bytes], { type: mime });
 }
 
-/* ---------------------------------------------------- legacy status maps */
+/* --------------------------------------------------------- status model */
 
-const TO_PB = {
-  InProgress: 'IN_PROGRESS', Completed: 'CLOSED', Delayed: 'IN_PROGRESS',
-  Interrupted: 'IN_PROGRESS', Cancelled: 'CANCELLED',
-  HoldRequested: 'ON_HOLD', OnHold: 'ON_HOLD'
+const STATUS_TO_PB = {
+  Open: 'OPEN', InProgress: 'IN_PROGRESS', OnHold: 'ON_HOLD',
+  Completed: 'CLOSED', Cancelled: 'CANCELLED'
 };
-const TO_LEGACY = {
-  OPEN: 'Delayed', IN_PROGRESS: 'InProgress', ON_HOLD: 'OnHold',
+const STATUS_FROM_PB = {
+  OPEN: 'Open', IN_PROGRESS: 'InProgress', ON_HOLD: 'OnHold',
   CLOSED: 'Completed', CANCELLED: 'Cancelled'
 };
+const STATUS_CANONICAL = {
+  open: 'Open', inprogress: 'InProgress', onhold: 'OnHold',
+  completed: 'Completed', cancelled: 'Cancelled'
+};
+const STATUS_ALIASES = {
+  delayed: 'Open', interrupted: 'InProgress', holdrequested: 'OnHold'
+};
+const ALLOWED_TRANSITIONS = {
+  Open: ['InProgress', 'OnHold', 'Cancelled'],
+  InProgress: ['OnHold', 'Completed', 'Cancelled'],
+  OnHold: ['InProgress', 'Cancelled'],
+  Completed: [], Cancelled: []
+};
+
+function canonicalStatus(value) {
+  const raw = String(value == null ? '' : value).trim();
+  if (STATUS_FROM_PB[raw.toUpperCase()]) return STATUS_FROM_PB[raw.toUpperCase()];
+  const key = raw.toLowerCase().replace(/[\s_-]+/g, '');
+  return STATUS_CANONICAL[key] || STATUS_ALIASES[key] || '';
+}
+
+function statusPb(value) {
+  return STATUS_TO_PB[canonicalStatus(value)] || '';
+}
+
+function hasDelayFields(task) {
+  return Boolean(String((task && (task.delay_reason || task.delayReason)) || '').trim()
+    || String((task && (task.delay_category || task.delayCategory)) || '').trim());
+}
 
 function mapCat(cat) {
   const c = String(cat || '');
@@ -149,6 +177,68 @@ export function currentToken() {
   return session.token || '';
 }
 export function setToken(t) { session.token = t || ''; }
+
+async function ensureCheckedIn(payload) {
+  if (payload.checkedIn === true) return;
+  if (payload.checkedIn === false) fail({ message: 'Complete photo check-in before starting a job.' });
+  const { data, ok } = await pbFetch('/api/fieldops/home-summary', {
+    method: 'POST',
+    body: { sessionToken: currentToken() }
+  });
+  if (!ok || !data || !data.success) fail(data || {}, 'Sign in again.');
+  if (!(data.attendance && data.attendance.checkedIn)) {
+    fail({ message: 'Complete photo check-in before starting a job.' });
+  }
+}
+
+async function createJobHold(job, payload) {
+  const reason = mapCat(payload.holdCategory || payload.delayCategory);
+  const reasonText = payload.holdReason || payload.delayReason || '';
+  const body = {
+    job_card_id: job.id,
+    reason,
+    notes: `${reasonText} | ${payload.holdSource || 'Portal'}`,
+    held_at: new Date().toISOString()
+  };
+  let hold = null;
+  try {
+    hold = await create('job_card_holds', Object.assign({}, body, { decision: 'PENDING' }));
+  } catch (err) {
+    hold = await create('job_card_holds', body);
+  }
+  await patch('job_cards', job.id, {
+    status: 'ON_HOLD',
+    delay_category: payload.holdCategory || payload.delayCategory || '',
+    delay_reason: reasonText
+  });
+  return hold;
+}
+
+async function openJobHold(jobId) {
+  const holds = await list('job_card_holds', {
+    filter: `job_card_id = "${esc(jobId)}" && (resumed_at = null || resumed_at = "")`,
+    sort: '-held_at',
+    perPage: 1
+  });
+  return (holds.items || [])[0] || null;
+}
+
+async function resumeJobHold(job, note) {
+  const hold = await openJobHold(job.id);
+  if (hold) {
+    const body = { resumed_at: new Date().toISOString() };
+    try {
+      body.decision = 'APPROVED';
+      body.decided_at = body.resumed_at;
+      body.decision_note = String(note || '');
+      await patch('job_card_holds', hold.id, body);
+    } catch (err) {
+      await patch('job_card_holds', hold.id, { resumed_at: body.resumed_at });
+    }
+  }
+  await patch('job_cards', job.id, { status: 'IN_PROGRESS', delay_category: '', delay_reason: '' });
+  return hold;
+}
 
 async function findUserByName(username) {
   const d = await directory();
@@ -207,6 +297,8 @@ function joinStatus(task) {
   const complaintRec = (task.expand && task.expand.complaint_id) || {};
   const hubRec = (task.expand && task.expand.hub_id) || {};
   const recordId = task.id || '';
+  const status = STATUS_FROM_PB[task.status] || task.status || '';
+  const delayed = status === 'Open' && hasDelayFields(task);
   return {
     recordId,
     jobId: task.job_code,
@@ -230,8 +322,10 @@ function joinStatus(task) {
     technicianRole: tech.role || '',
     hubId: hubRec.id || task.hub_id || '',
     hubName: hubRec.name || '',
-    status: TO_LEGACY[task.status] || task.status,
+    status,
     rawStatus: task.status || '',
+    displayStatus: delayed ? 'Delayed' : status,
+    delayed,
     startTime: task.job_started_at || '',
     endTime: task.job_completed_at || '',
     repairReceivedAt: task.repair_received_at || '',
@@ -248,7 +342,7 @@ function joinStatus(task) {
     endProof: task.end_photo_url || jobProof('job_cards', recordId, task.end_proof_photo),
     holdCategory: task.delay_category || '',
     holdReason: task.delay_reason || '',
-    holdApprovedBy: task.delay_reason || '',
+    holdApprovedBy: '',
     plateSource: task.plate_source || '',
     partCode: task.part_code || '',
     partName: task.part_name || '',
@@ -372,7 +466,12 @@ export async function pbCall(action, payload = {}) {
     /* ---- jobs ---- */
     case 'getTasks': {
       const f = [];
-      if (payload.status && TO_PB[payload.status]) f.push(`status = "${TO_PB[payload.status]}"`);
+      const wanted = canonicalStatus(payload.status);
+      if (String(payload.status || '').trim().toLowerCase() === 'delayed') {
+        f.push('(status = "OPEN" && (delay_reason != "" || delay_category != ""))');
+      } else if (wanted) {
+        f.push(`status = "${STATUS_TO_PB[wanted]}"`);
+      }
       const res = await list('job_cards', {
         filter: f.join(' && '),
         expand: 'vehicle_id,technician_id,client_id,complaint_id,hub_id',
@@ -423,8 +522,8 @@ export async function pbCall(action, payload = {}) {
         technician_id: tech ? tech.id : '',
         client_id: client ? client.id : '',
         hub_id: hub ? hub.id : '',
-        status: TO_PB[payload.status] || 'IN_PROGRESS',
-        job_started_at: payload.status === 'InProgress' ? new Date().toISOString() : '',
+        status: statusPb(payload.status) || 'OPEN',
+        job_started_at: canonicalStatus(payload.status) === 'InProgress' ? new Date().toISOString() : '',
         breakdown_reported_at: new Date().toISOString(),
         delay_category: payload.delayCategory || '',
         delay_reason: payload.delayReason || payload.holdReason || '',
@@ -447,7 +546,23 @@ export async function pbCall(action, payload = {}) {
     case 'updateTaskStatus': {
       const job = await findBy('job_cards', 'job_code', payload.jobId);
       if (!job) fail({ message: `Job ${payload.jobId} not found.` });
-      const body = { status: TO_PB[payload.status] || 'IN_PROGRESS' };
+      const current = canonicalStatus(job.status) || 'Open';
+      if (current === 'Completed' || current === 'Cancelled') {
+        fail({ message: `${current} jobs are read-only.` });
+      }
+      const target = (payload.status === undefined || payload.status === null || String(payload.status).trim() === '')
+        ? current
+        : canonicalStatus(payload.status);
+      if (!target) fail({ message: `Unknown status "${payload.status}".` });
+      if (target !== current && (ALLOWED_TRANSITIONS[current] || []).indexOf(target) < 0) {
+        fail({ message: `Cannot change ${current} to ${target}.` });
+      }
+      if (target === 'InProgress' && target !== current) await ensureCheckedIn(payload);
+      if (target === 'OnHold' && target !== current) await createJobHold(job, payload);
+      if (target === 'InProgress' && current === 'OnHold') await resumeJobHold(job, payload.note || payload.holdReason || '');
+
+      const body = {};
+      if (target !== current) body.status = STATUS_TO_PB[target];
       if (String(payload.client || '').trim()) {
         const clientRec = await findBy('clients', 'name', String(payload.client).trim());
         if (!clientRec) fail({ message: `Client "${payload.client}" not found.` });
@@ -468,13 +583,15 @@ export async function pbCall(action, payload = {}) {
         if (!hub) fail({ message: `Hub "${payload.hub}" not found.` });
         body.hub_id = hub.id;
       }
-      if (payload.status === 'Completed') {
+      if (target === 'Completed') {
         body.job_completed_at = new Date().toISOString();
         body.vehicle_released_at = new Date().toISOString();
       }
-      if (payload.status === 'InProgress' && !job.job_started_at) body.job_started_at = new Date().toISOString();
+      if (target === 'InProgress' && !job.job_started_at) body.job_started_at = new Date().toISOString();
       if (payload.delayCategory !== undefined) body.delay_category = payload.delayCategory;
+      else if (target === 'InProgress' || target === 'Completed' || target === 'Cancelled') body.delay_category = '';
       if (payload.delayReason !== undefined) body.delay_reason = payload.delayReason;
+      else if (target === 'InProgress' || target === 'Completed' || target === 'Cancelled') body.delay_reason = '';
       if (payload.serviceNotes !== undefined) body.service_notes = payload.serviceNotes;
       if (payload.checklist !== undefined) body.checklist = payload.checklist;
       if (payload.partsUsed !== undefined) body.parts_used = payload.partsUsed;
@@ -482,7 +599,7 @@ export async function pbCall(action, payload = {}) {
         body.end_odometer = Number(payload.endOdometer);
       }
       if (payload.remarks !== undefined) body.remarks = payload.remarks;
-      const rec = await patch('job_cards', job.id, body);
+      const rec = Object.keys(body).length ? await patch('job_cards', job.id, body) : job;
       if (payload.rootCause !== undefined || payload.resolutionNotes !== undefined) {
         const capas = await list('capa_records', { filter: `job_card_id = "${esc(job.id)}"`, perPage: 1 });
         const capa = (capas.items || [])[0] || null;
@@ -497,26 +614,41 @@ export async function pbCall(action, payload = {}) {
     case 'jobHoldRequest': {
       const job = await findBy('job_cards', 'job_code', payload.jobId);
       if (!job) fail({ message: `Job ${payload.jobId} not found.` });
-      const reason = mapCat(payload.holdCategory);
-      await create('job_card_holds', {
-        job_card_id: job.id, reason, notes: `${payload.holdReason || ''} | ${payload.holdSource || 'Portal'}`,
-        held_at: new Date().toISOString()
-      });
-      await patch('job_cards', job.id, { status: 'ON_HOLD', delay_category: payload.holdCategory || '', delay_reason: payload.holdReason || '' });
+      await createJobHold(job, payload);
       return { ok: true };
     }
     case 'jobHoldDecision': {
       const job = await findBy('job_cards', 'job_code', payload.jobId);
       if (!job) fail({ message: `Job ${payload.jobId} not found.` });
-      if (String(payload.decision).toLowerCase().indexOf('approv') >= 0) {
-        await patch('job_cards', job.id, { status: 'IN_PROGRESS', delay_category: '', delay_reason: payload.note || '' });
-        const holds = await list('job_card_holds', { filter: `job_card_id = "${job.id}"`, sort: '-created' });
-        if ((holds.items || []).length && !holds.items[0].resumed_at) {
-          await patch('job_card_holds', holds.items[0].id, { resumed_at: new Date().toISOString() });
+      const approve = /approv/i.test(String(payload.decision || ''));
+      const decision = approve ? 'APPROVED' : 'REJECTED';
+      const note = String(payload.note || '');
+      const now = new Date().toISOString();
+      const hold = await openJobHold(job.id);
+      const actors = await list('users', { filter: `active_session_token = "${esc(currentToken())}"`, perPage: 1 });
+      const actor = (actors.items || [])[0] || null;
+      if (hold) {
+        const body = { decision, decision_note: note, decided_at: now };
+        if (actor) body.decided_by = actor.id;
+        if (!approve) body.resumed_at = now;
+        try {
+          await patch('job_card_holds', hold.id, body);
+        } catch (err) {
+          await patch('job_card_holds', hold.id, approve ? {} : { resumed_at: now });
         }
-      } else {
-        await patch('job_cards', job.id, { delay_reason: payload.note || 'Hold rejected' });
       }
+      if (!approve) {
+        await patch('job_cards', job.id, {
+          status: 'IN_PROGRESS', delay_category: '', delay_reason: note || 'Hold rejected'
+        });
+      }
+      return { ok: true, decision };
+    }
+    case 'jobHoldResume': {
+      const job = await findBy('job_cards', 'job_code', payload.jobId);
+      if (!job) fail({ message: `Job ${payload.jobId} not found.` });
+      if (canonicalStatus(job.status) !== 'OnHold') fail({ message: `Job ${payload.jobId} is not on hold.` });
+      await resumeJobHold(job, payload.note || '');
       return { ok: true };
     }
     case 'tfr-submit': {
@@ -528,25 +660,53 @@ export async function pbCall(action, payload = {}) {
       return { ok: true, item: data.item };
     }
     case 'getHoldRequests': {
-      const holds = await list('job_card_holds', { expand: 'job_card_id', sort: '-created' });
+      const dir = await directory();
+      const usersById = {};
+      for (const u of (dir.users || [])) usersById[u.id] = u;
+      const holds = await list('job_card_holds', {
+        expand: 'job_card_id.vehicle_id,job_card_id.technician_id,job_card_id.hub_id',
+        sort: '-held_at',
+        perPage: 500
+      });
       const rows = [];
       for (const h of (holds.items || [])) {
         const job = (h.expand && h.expand.job_card_id) || {};
+        const holdNotes = String(h.notes || '');
+        const noteParts = holdNotes.split('|');
+        const decision = String(h.decision || '').toUpperCase() || (h.resumed_at ? 'APPROVED' : 'PENDING');
+        const status = decision === 'PENDING'
+          ? 'Pending'
+          : decision === 'APPROVED'
+            ? (h.resumed_at ? 'Resumed' : 'OnHold')
+            : 'Rejected';
+        const decidedBy = usersById[String(h.decided_by || '')] || null;
         rows.push({
+          holdId: h.id,
           jobId: job.job_code || h.job_card_id,
+          recordId: job.id || h.job_card_id,
           vehicleNo: (job.expand && job.expand.vehicle_id && job.expand.vehicle_id.plate_no) || '',
+          hubName: (job.expand && job.expand.hub_id && job.expand.hub_id.name) || '',
+          technicianName: (job.expand && job.expand.technician_id)
+            ? personName(job.expand.technician_id) : '',
           holdCategory: h.reason,
-          holdReason: String(h.notes || '').split('|')[0].trim(),
-          requestedBy: 'technician', requestedByName: 'technician',
-          requestedAt: h.held_at, status: h.resumed_at ? 'Resumed' : 'Pending',
+          holdReason: noteParts[0].trim(),
+          requestedBy: (noteParts[1] || '').trim() || 'Technician',
+          requestedByName: (noteParts[1] || '').trim() || 'Technician',
+          requestedAt: h.held_at,
+          decision,
+          decisionNote: String(h.decision_note || ''),
+          decidedAt: h.decided_at || '',
+          decidedByName: decidedBy ? personName(decidedBy) : '',
+          status,
           version: 1
         });
       }
       return {
         ok: true,
         pending: rows.filter((r) => r.status === 'Pending'),
-        onHold: rows.filter((r) => r.status === 'Resumed'),
-        history: rows, log: rows
+        onHold: rows.filter((r) => r.status === 'OnHold'),
+        history: rows.filter((r) => r.status === 'Resumed' || r.status === 'Rejected'),
+        log: rows
       };
     }
 

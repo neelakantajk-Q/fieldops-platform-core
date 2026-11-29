@@ -3,6 +3,7 @@ import { Icon } from './Icon.jsx';
 import { go, isSoonError, dayLabel } from './util.js';
 import { filterRows } from './tree.js';
 import { RecordDetail } from './RecordDetail.jsx';
+import { ModuleActions } from './Actions.jsx';
 import { JobDetail } from '../components/JobDetail.jsx';
 
 export function ComingSoon({ title = 'Coming online soon', message }) {
@@ -18,7 +19,7 @@ export function ComingSoon({ title = 'Coming online soon', message }) {
   );
 }
 
-export function ModuleScreen({ module, route, session }) {
+export function ModuleScreen({ module, route, session, checkedIn }) {
   const child = route.child || (module.children && module.children[0] ? module.children[0].id : 'all');
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(!module.soon);
@@ -150,7 +151,14 @@ export function ModuleScreen({ module, route, session }) {
           card={detail.card}
           onClose={closeDetail}
           onOpenFull={() => go('view', module.id)}
-        />
+        >
+          <ModuleActions
+            module={module}
+            row={detail.row}
+            checkedIn={Boolean(checkedIn)}
+            onDone={() => setNonce((n) => n + 1)}
+          />
+        </RecordDetail>
       ) : null}
     </div>
   );

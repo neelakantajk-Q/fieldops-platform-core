@@ -17,18 +17,20 @@ import DealerVisits from '../pages/DealerVisits.jsx';
 import Person360 from '../pages/Person360.jsx';
 
 const JOB_STATUS = {
+  open: 'Open',
+  delayed: 'Delayed',
   inprogress: 'InProgress',
   onhold: 'OnHold',
   completed: 'Completed',
-  delayed: 'Delayed',
   cancelled: 'Cancelled'
 };
 
 function jobTone(status) {
   if (status === 'Completed') return 'ok';
   if (status === 'InProgress') return 'primary';
-  if (status === 'OnHold' || status === 'HoldRequested') return 'bad';
-  return 'warn';
+  if (status === 'OnHold') return 'bad';
+  if (status === 'Delayed') return 'warn';
+  return 'neutral';
 }
 
 function durationText(minutes) {
@@ -91,6 +93,8 @@ export const MODULES = [
     id: 'jobs', label: 'Job Cards', short: 'JC', icon: 'briefcase', tone: 'lime', min: 1,
     children: [
       { id: 'all', label: 'All' },
+      { id: 'open', label: 'Open' },
+      { id: 'delayed', label: 'Delayed' },
       { id: 'inprogress', label: 'In progress' },
       { id: 'onhold', label: 'On hold' },
       { id: 'completed', label: 'Completed' },
@@ -101,7 +105,7 @@ export const MODULES = [
       const tasks = asRows(data, 'tasks');
       if (child && child !== 'all') {
         const want = JOB_STATUS[child];
-        return tasks.filter((t) => t.status === want || (child === 'onhold' && (t.status === 'OnHold' || t.status === 'HoldRequested')));
+        return tasks.filter((t) => (t.displayStatus || t.status) === want);
       }
       return tasks;
     },
@@ -109,7 +113,7 @@ export const MODULES = [
       id: t.jobId,
       title: t.jobId,
       subtitle: [t.vehicleNo, t.client].filter(Boolean).join(' · ') || 'Unassigned job',
-      badge: { label: t.status || '—', tone: jobTone(t.status) },
+      badge: { label: t.displayStatus || t.status || '—', tone: jobTone(t.displayStatus || t.status) },
       meta: [elapsed(t), t.assignedUserId].filter(Boolean),
       task: t,
       facts: [
@@ -310,7 +314,7 @@ export const MODULES = [
     })
   },
   {
-    id: 'capa', label: 'CAPA', short: 'CA', icon: 'shield', tone: 'rose', min: 2, soon: true,
+    id: 'capa', label: 'CAPA', short: 'CA', icon: 'shield', tone: 'rose', min: 2,
     children: [
       { id: 'all', label: 'All' },
       { id: 'open', label: 'Open' },
@@ -335,7 +339,7 @@ export const MODULES = [
     })
   },
   {
-    id: 'repairs', label: 'Repairs', short: 'RP', icon: 'wrench', tone: 'orange', min: 1, soon: true,
+    id: 'repairs', label: 'Repairs', short: 'RP', icon: 'wrench', tone: 'orange', min: 1,
     children: [
       { id: 'all', label: 'All' },
       { id: 'active', label: 'Active' },
@@ -360,7 +364,7 @@ export const MODULES = [
     })
   },
   {
-    id: 'custody', label: 'Asset Custody', short: 'AC', icon: 'route', tone: 'cyan', min: 1, soon: true,
+    id: 'custody', label: 'Asset Custody', short: 'AC', icon: 'route', tone: 'cyan', min: 1,
     children: [
       { id: 'all', label: 'All' },
       { id: 'active', label: 'Active' },
@@ -447,13 +451,14 @@ export function filterRows(module, child, rows) {
     return list;
   }
   if (module.id === 'capa') {
-    const OPEN = ['OPEN', 'INVESTIGATING', 'ACTION_PLANNED', 'ACTION_PLANNED', 'IN_PROGRESS'];
+    const OPEN = ['OPEN', 'INVESTIGATING', 'ACTION_PLANNED'];
     if (child === 'open') return list.filter((r) => OPEN.indexOf(r.status) >= 0);
     if (child === 'verified') return list.filter((r) => r.status === 'VERIFIED');
     if (child === 'closed') return list.filter((r) => r.status === 'CLOSED' || r.status === 'RESOLVED');
   }
   if (module.id === 'repairs') {
-    if (child === 'active') return list.filter((r) => ['INTAKE', 'DIAGNOSIS', 'IN_REPAIR', 'AWAITING_PARTS'].indexOf(r.stage) >= 0);
+    const ACTIVE = ['INTAKE', 'DIAGNOSIS', 'APPROVAL', 'IN_REPAIR', 'QA'];
+    if (child === 'active') return list.filter((r) => ACTIVE.indexOf(r.stage) >= 0);
     if (child === 'released') return list.filter((r) => r.stage === 'RELEASED');
     if (child === 'cancelled') return list.filter((r) => r.stage === 'CANCELLED');
   }

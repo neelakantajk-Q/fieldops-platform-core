@@ -5,6 +5,7 @@ import { BRAND } from './config.js';
 import { ToastProvider, useToast } from './components.jsx';
 import Login from './pages/Login.jsx';
 import ExternalCapa from './pages/ExternalCapa.jsx';
+import PublicComplaint from './pages/PublicComplaint.jsx';
 import { sectionsFor } from './nav.js';
 import { MobileShell } from './mobile/MobileShell.jsx';
 import { useIsMobile } from './hooks/useIsMobile.js';
@@ -24,6 +25,14 @@ function App() {
     return (
       <ToastProvider>
         <ExternalCapa />
+      </ToastProvider>
+    );
+  }
+  const isPublicComplaint = view.startsWith('public/complaint');
+  if (isPublicComplaint) {
+    return (
+      <ToastProvider>
+        <PublicComplaint />
       </ToastProvider>
     );
   }

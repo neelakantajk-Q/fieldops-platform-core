@@ -629,6 +629,20 @@ class Api(private val baseUrl: String = Prefs.baseUrl) {
             .patch(mp.build()).build())
     }
 
+    fun repairChain(action: String, body: JSONObject): JSONObject {
+        body.put("sessionToken", Prefs.token)
+        return call(Request.Builder()
+            .url(url("/api/fieldops/repair-chain/" + action))
+            .post(json(body.toString())).build())
+    }
+
+    fun publicTokens(action: String, body: JSONObject): JSONObject {
+        body.put("sessionToken", Prefs.token)
+        return call(Request.Builder()
+            .url(url("/api/fieldops/public-tokens/" + action))
+            .post(json(body.toString())).build())
+    }
+
     companion object {
         fun isoNow(): String = java.time.Instant.now().toString()
 

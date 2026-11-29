@@ -17,6 +17,7 @@ import Platform from './pages/Platform.jsx';
 import Capa from './pages/Capa.jsx';
 import Repairs from './pages/Repairs.jsx';
 import Custody from './pages/Custody.jsx';
+import AssetChain from './pages/AssetChain.jsx';
 import PartExtract from './pages/PartExtract.jsx';
 import Billing from './pages/Billing.jsx';
 import DealerVisits from './pages/DealerVisits.jsx';
@@ -49,6 +50,7 @@ export const NAV = [
     { id: 'vehicles', label: 'Vehicles & OCR', min: 2, view: Vehicles },
     { id: 'repairs', label: 'Repairs', min: 1, view: Repairs },
     { id: 'custody', label: 'Asset Custody', min: 1, view: Custody },
+    { id: 'assetchain', label: 'Repair Asset Chain', min: 2, view: AssetChain },
     { id: 'inventory', label: 'Inventory', min: 2, view: Inventory },
     { id: 'partextract', label: 'Part Extraction', min: 1, view: PartExtract },
     { id: 'masters', label: 'Masters', min: 2, view: Masters }
@@ -78,6 +80,7 @@ export const MODULE_ALIASES = {
   capa: ['capa'],
   billing: ['billing', 'reports'],
   repairs: ['repairs'],
+  assetchain: ['assetchain', 'repairs', 'custody'],
   custody: ['custody'],
   parts: ['partextract', 'inventory', 'bulkparts'],
   inventory: ['inventory', 'partextract', 'bulkparts'],
@@ -87,7 +90,7 @@ export const MODULE_ALIASES = {
   performance: ['performance']
 };
 
-export const MODULE_NAMES = ['tasks', 'attendance', 'vehicles', 'team', 'map', 'reports', 'notifications', 'masters', 'workflows', 'capa', 'billing', 'repairs', 'custody', 'parts', 'inventory', 'partextract', 'admin', 'platform', 'performance', 'dealer', 'dealervisits', 'person360'];
+export const MODULE_NAMES = ['tasks', 'attendance', 'vehicles', 'team', 'map', 'reports', 'notifications', 'masters', 'workflows', 'capa', 'billing', 'repairs', 'assetchain', 'custody', 'parts', 'inventory', 'partextract', 'admin', 'platform', 'performance', 'dealer', 'dealervisits', 'person360'];
 
 export function normalizeModule(value) {
   const raw = String(value || '').toLowerCase().replace(/^module[-_]?/, '').replace(/[-_]?view$/, '').trim();

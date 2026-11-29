@@ -29,16 +29,15 @@ export function RecordDetail({ module, card, onClose, onOpenFull, children }) {
             ))}
           </div>
         ) : null}
-        {children ? children : (
-          <div className="m-facts">
-            {(card.facts || []).map((f, i) => (
-              <div className="m-fact" key={i}>
-                <span>{f.label}</span>
-                <strong>{f.value == null || f.value === '' ? '—' : String(f.value)}</strong>
-              </div>
-            ))}
-          </div>
-        )}
+        <div className="m-facts">
+          {(card.facts || []).map((f, i) => (
+            <div className="m-fact" key={i}>
+              <span>{f.label}</span>
+              <strong>{f.value == null || f.value === '' ? '—' : String(f.value)}</strong>
+            </div>
+          ))}
+        </div>
+        {children}
         {module && module.soon ? (
           <p className="m-note">This module goes live after the next backend release. The record preview is read from the current build.</p>
         ) : null}

@@ -8,7 +8,7 @@ import { JobDetail } from '../components/JobDetail.jsx';
 import { RepairCreate } from './Repairs';
 import { clientRequestId } from '../lib/utils.js';
 
-const STATUSES = ['InProgress', 'Completed', 'Delayed', 'Interrupted', 'Cancelled'];
+const STATUSES = ['Open', 'Delayed', 'InProgress', 'OnHold', 'Completed', 'Cancelled'];
 const HOLD_CATEGORIES = ['Spare Parts', 'Customer Unavailable', 'Access Issue', 'Vehicle Breakdown', 'Weather', 'Other'];
 const JOB_FIELDS_SCHEMA = [
   { key: "client", label: "Client", type: "text" },
@@ -36,7 +36,7 @@ const MANAGER_FIELDS = [
 function managerMissing(task) {
   if (!task) return [];
   const missing = MANAGER_FIELDS.filter((f) => !String(task[f.key] == null ? '' : task[f.key]).trim()).map((f) => f.label);
-  if (['Delayed', 'Interrupted', 'OnHold', 'HoldRequested'].indexOf(String(task.status || '')) >= 0 || task.holdCategory) {
+  if (task.delayed || task.status === 'OnHold' || task.holdCategory) {
     if (!String(task.delayReason || task.holdReason || '').trim()) missing.push('Delay reason');
   }
   return missing;
@@ -68,8 +68,9 @@ function holdElapsed(task, now) {
 function statusTone(status) {
   if (status === 'Completed') return 'ok';
   if (status === 'InProgress') return 'primary';
-  if (status === 'OnHold' || status === 'HoldRequested') return 'bad';
-  return 'warn';
+  if (status === 'OnHold') return 'bad';
+  if (status === 'Delayed') return 'warn';
+  return 'neutral';
 }
 
 function fmtMinutes(m) {
@@ -209,9 +210,8 @@ export default function Jobs({ session, checkedIn, onNavigate }) {
       key: 'status', label: 'Status',
       render: (r) => (
         <span className="row" style={{ gap: 6 }}>
-          <span className={`badge ${statusTone(r.status)}`}>{r.status}</span>
-          {r.status === 'HoldRequested' ? <span className="badge warn">Held: {r.holdCategory || 'pending'}</span> : null}
-          {r.status === 'OnHold' ? <span className="badge bad">Approved {r.holdApprovedBy ? `· ${r.holdApprovedBy}` : ''}</span> : null}
+          <span className={`badge ${statusTone(r.displayStatus || r.status)}`}>{r.displayStatus || r.status}</span>
+          {r.status === 'OnHold' ? <span className="badge warn">Pending approval{r.holdCategory ? `: ${r.holdCategory}` : ''}</span> : null}
         </span>
       )
     },
@@ -239,8 +239,9 @@ export default function Jobs({ session, checkedIn, onNavigate }) {
       key: 'actions', label: 'Actions',
       render: (r) => (
         <div className="row" style={{ gap: 6 }}>
-          <Btn size="sm" variant="ghost" onClick={() => { setEditing(r); setModalOpen(true); }}>Edit</Btn>
-          {checkedIn && (r.status === 'InProgress' || r.status === 'Delayed')
+          {r.status !== 'Completed' && r.status !== 'Cancelled'
+            ? <Btn size="sm" variant="ghost" onClick={() => { setEditing(r); setModalOpen(true); }}>Edit</Btn> : null}
+          {checkedIn && (r.status === 'InProgress' || r.delayed)
             ? <Btn size="sm" variant="ghost" onClick={() => requestHold(r)}>Hold</Btn> : null}
         </div>
       )
@@ -282,7 +283,7 @@ export default function Jobs({ session, checkedIn, onNavigate }) {
                   <button key={r.jobId} type="button" className={`job-row ${selected && String(selected.jobId) === String(r.jobId) ? 'active' : ''}`} onClick={() => setSelectedId(String(r.jobId))}>
                     <div className="job-row-top">
                       <strong>{r.jobId}</strong>
-                      <span className={`badge ${statusTone(r.status)}`}>{r.status}</span>
+                      <span className={`badge ${statusTone(r.displayStatus || r.status)}`}>{r.displayStatus || r.status}</span>
                     </div>
                     <div className="job-row-sub">{[r.vehicleNo, r.client].filter(Boolean).join(' · ') || 'Unassigned job'}</div>
                     <div className="job-row-meta mono small">{r.complaintNo || '—'} · {r.assignedUserId || '—'}</div>
@@ -314,6 +315,13 @@ export default function Jobs({ session, checkedIn, onNavigate }) {
               checkedIn={checkedIn}
               onEdit={(t) => { setEditing(t); setModalOpen(true); }}
               onHold={(t) => requestHold(t)}
+              onResume={async (t) => {
+                try {
+                  await call('jobHoldResume', { jobId: t.jobId, note: 'Resumed from job detail' });
+                  toast.push('Job resumed.', 'ok');
+                  reload();
+                } catch (err) { toast.push(err.message, 'bad'); }
+              }}
               onClose={() => setSelectedId('')}
               onOpenTech={(techId) => { try { onNavigate?.('person360'); } catch (_) { } }}
               onOpenVehicle={(vehId) => { try { onNavigate?.('vehicles'); } catch (_) { } }}
@@ -353,8 +361,12 @@ function JobModal({ open, task, session, checkedIn, onClose, onSaved }) {
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   async function save() {
-    const targetStatus = value('status') || 'InProgress';
-    if (targetStatus === 'InProgress' && !checkedIn && !editing) {
+    const targetStatus = value('status') || 'Open';
+    if (!editing && !checkedIn) {
+      setMsg('Complete photo check-in before creating a job.');
+      return;
+    }
+    if (targetStatus === 'InProgress' && !checkedIn) {
       setMsg('Complete photo check-in before starting a job.');
       return;
     }
@@ -365,6 +377,7 @@ function JobModal({ open, task, session, checkedIn, onClose, onSaved }) {
       assignedUserId: value('assignedUserId'),
       vehicleNo: value('vehicleNo'),
       status: targetStatus,
+      checkedIn,
       delayCategory: value('delayCategory'),
       delayReason: value('delayReason'),
       checklist: value('checklist'),
@@ -406,7 +419,7 @@ function JobModal({ open, task, session, checkedIn, onClose, onSaved }) {
         <Field label="Assigned user id"><input value={value('assignedUserId')} onChange={set('assignedUserId')} /></Field>
         <Field label="Vehicle no"><input value={value('vehicleNo')} onChange={set('vehicleNo')} /></Field>
         <Field label="Status">
-          <select value={value('status') || 'InProgress'} onChange={set('status')}>
+          <select value={value('status') || 'Open'} onChange={set('status')}>
             {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         </Field>

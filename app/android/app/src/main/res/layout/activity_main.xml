@@ -219,6 +219,15 @@
                     android:backgroundTint="@color/fo_lime" />
 
                 <Button
+                    android:id="@+id/btnRepairOtp"
+                    style="@style/FoButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="REPAIR HANDOFF OTP"
+                    android:backgroundTint="@color/fo_green" />
+
+                <Button
                     android:id="@+id/btnCapture"
                     style="@style/FoButton"
                     android:layout_width="match_parent" android:layout_height="wrap_content"

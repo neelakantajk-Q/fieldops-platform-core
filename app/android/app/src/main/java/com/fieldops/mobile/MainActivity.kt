@@ -13,6 +13,7 @@ import android.provider.Settings
 import android.text.InputType
 import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -22,6 +23,8 @@ import androidx.core.content.ContextCompat
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import kotlin.concurrent.thread
+import org.json.JSONArray
+import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
 
@@ -62,6 +65,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnEndJob).setOnClickListener { guardJobGate { endJob() } }
         findViewById<Button>(R.id.btnHoldJob).setOnClickListener { guardJobGate { holdJobDialog() } }
         findViewById<Button>(R.id.btnDealerVisit)?.setOnClickListener { dealerVisitDialog() }
+        findViewById<Button>(R.id.btnRepairOtp)?.setOnClickListener { repairOtpDialog() }
         findViewById<Button>(R.id.btnPendingProof)?.setOnClickListener {
             val id = Prefs.pendingCheckoutId
             if (id.isNotEmpty()) openCheckoutProof(id) else toast("No pending checkout proof.")
@@ -284,7 +288,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 val sent = sendDealerCodeSms(dealerPhone, code)
                 runOnUiThread {
-                    if (sent) toast("Dealer verification SMS sent (code " + code + ").")
+                    if (sent) toast("Dealer verification SMS sent.")
                     else toast("Dealer SMS could not be sent natively: " + dealerPhone)
                 }
             } catch (e: Exception) {
@@ -296,8 +300,224 @@ class MainActivity : AppCompatActivity() {
     private fun sendDealerCodeSms(dealerPhone: String, code: String): Boolean {
         if (dealerPhone.isEmpty()) return false
         val smsManager = android.telephony.SmsManager.getDefault()
-        smsManager.sendTextMessage(dealerPhone, null, code, null, null)
+        smsManager.sendTextMessage(dealerPhone, null, "FieldOps verification code: " + code + ". Share it with the manager.", null, null)
         return true
+    }
+
+    private fun repairOtpDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("Repair handoff OTP")
+            .setItems(arrayOf("Pending web challenges", "New handoff challenge")) { _, which ->
+                if (which == 0) pendingRepairChallenges() else newRepairChallengeDialog()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun pendingRepairChallenges() {
+        thread {
+            try {
+                val res = Api().repairChain("pending-challenges", JSONObject())
+                val rows = res.optJSONArray("items") ?: JSONArray()
+                if (rows.length() == 0) {
+                    runOnUiThread { toast("No pending web challenges.") }
+                    return@thread
+                }
+                val labels = ArrayList<String>()
+                for (i in 0 until rows.length()) {
+                    val r = rows.getJSONObject(i)
+                    labels.add(r.optString("purpose", "HANDOFF") + " → " + r.optString("recipientPhoneMasked", r.optString("recipientId", "dealer")))
+                }
+                runOnUiThread {
+                    AlertDialog.Builder(this)
+                        .setTitle("Pending web challenges")
+                        .setItems(labels.toTypedArray()) { _, which ->
+                            val ch = rows.getJSONObject(which)
+                            val payload = ch.optJSONObject("payload") ?: JSONObject()
+                            sendRepairChallengeSms(ch, payload)
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread { toast("Pending challenges failed: ${e.message}") }
+            }
+        }
+    }
+
+    private fun newRepairChallengeDialog() {
+        thread {
+            try {
+                val dealers = Api().dealers()
+                if (dealers.length() == 0) {
+                    runOnUiThread { toast("No active dealers found.") }
+                    return@thread
+                }
+                val names = ArrayList<String>()
+                val ids = ArrayList<String>()
+                for (i in 0 until dealers.length()) {
+                    val d = dealers.getJSONObject(i)
+                    names.add(d.optString("name", d.optString("dealer_code", "Dealer")))
+                    ids.add(d.optString("id"))
+                }
+                runOnUiThread {
+                    AlertDialog.Builder(this)
+                        .setTitle("Repair handoff dealer")
+                        .setItems(names.toTypedArray()) { _, which -> repairHandoffDialog(ids[which]) }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread { toast("Dealers failed: ${e.message}") }
+            }
+        }
+    }
+
+    private fun repairHandoffDialog(dealerId: String) {
+        val labels = arrayOf(
+            "Issue buffer to customer", "Pick up original from customer", "Transport original to hub",
+            "Send original to supplier", "Receive original from supplier", "Return original to dealer",
+            "Hand buffer to customer", "Return buffer from customer"
+        )
+        val ids = arrayOf(
+            "ISSUE_BUFFER", "PICKUP_ORIGINAL", "ORIGINAL_TO_HUB", "HUB_TO_SUPPLIER",
+            "SUPPLIER_TO_HUB", "HUB_TO_DEALER", "DEALER_TO_CUSTOMER", "BUFFER_RETURN"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Handoff type")
+            .setItems(labels) { _, which -> repairChallengeInputDialog(dealerId, ids[which]) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun repairChallengeInputDialog(dealerId: String, handoff: String) {
+        val jobInput = EditText(this).apply { hint = "Job card id" }
+        val serialInput = EditText(this).apply { hint = "Asset serial number" }
+        val assetInput = EditText(this).apply { hint = "Asset id (optional if serial entered)" }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 0, 48, 0)
+            addView(jobInput)
+            addView(serialInput)
+            addView(assetInput)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Create handoff challenge")
+            .setView(layout)
+            .setPositiveButton("CREATE & SEND") { _, _ ->
+                val job = jobInput.text.toString().trim()
+                val serial = serialInput.text.toString().trim()
+                val asset = assetInput.text.toString().trim()
+                if (serial.isEmpty() && asset.isEmpty()) { toast("Serial number or asset id is required."); return@setPositiveButton }
+                thread {
+                    try {
+                        val body = JSONObject()
+                            .put("origin", "APP")
+                            .put("handoff", handoff)
+                            .put("recipientType", "DEALER")
+                            .put("recipientId", dealerId)
+                            .put("dealerId", dealerId)
+                            .put("jobCardId", job)
+                            .put("assetId", asset)
+                            .put("serialNo", serial)
+                        val res = Api().repairChain("challenge", body)
+                        val payload = JSONObject()
+                            .put("handoff", handoff)
+                            .put("jobCardId", job)
+                            .put("assetId", asset)
+                            .put("serialNo", serial)
+                            .put("dealerId", dealerId)
+                        res.put("payload", payload)
+                        runOnUiThread { sendRepairChallengeSms(res, payload) }
+                    } catch (e: Exception) {
+                        runOnUiThread { toast("Challenge failed: ${e.message}") }
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun dealerPhone(dealerId: String): String {
+        if (dealerId.isEmpty()) return ""
+        val dealers = Api().dealers()
+        for (i in 0 until dealers.length()) {
+            val d = dealers.getJSONObject(i)
+            if (d.optString("id") == dealerId) {
+                return d.optString("phone", d.optString("contact", "")).replace(Regex("[^0-9+]"), "")
+            }
+        }
+        return ""
+    }
+
+    private fun sixDigitCode(): String = String.format("%06d", java.security.SecureRandom().nextInt(1_000_000))
+
+    private fun sendRepairChallengeSms(challenge: JSONObject, payload: JSONObject) {
+        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.SEND_SMS), 9102)
+            toast("Allow SMS permission to send the hidden repair OTP.")
+            return
+        }
+        val challengeId = challenge.optString("challengeId")
+        val salt = challenge.optString("salt")
+        val dealerId = payload.optString("dealerId", challenge.optString("recipientId", ""))
+        val phone = challenge.optString("recipientPhone", "").ifEmpty { dealerPhone(dealerId) }
+        if (challengeId.isEmpty() || salt.isEmpty() || phone.isEmpty()) {
+            toast("Challenge or dealer phone is missing.")
+            return
+        }
+        thread {
+            try {
+                val code = sixDigitCode()
+                val hash = Api().sha256Hex(salt + code)
+                if (!sendDealerCodeSms(phone, code)) throw Exception("SMS could not be sent to " + phone)
+                Api().repairChain("commit-challenge", JSONObject()
+                    .put("challengeId", challengeId)
+                    .put("codeHash", hash))
+                runOnUiThread {
+                    toast("Hidden dealer OTP SMS sent.")
+                    promptRepairCode(challenge, payload)
+                }
+            } catch (e: Exception) {
+                runOnUiThread { toast("Repair OTP send failed: ${e.message}") }
+            }
+        }
+    }
+
+    private fun promptRepairCode(challenge: JSONObject, payload: JSONObject) {
+        val input = EditText(this).apply {
+            hint = "Code shared by dealer"
+            inputType = InputType.TYPE_CLASS_NUMBER
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Enter dealer code")
+            .setMessage("Dealer shares the SMS code with you; it is not displayed here.")
+            .setView(input)
+            .setPositiveButton("VERIFY") { _, _ ->
+                val entered = input.text.toString().trim()
+                if (entered.isEmpty()) { toast("Dealer code is required."); return@setPositiveButton }
+                thread {
+                    try {
+                        val hash = Api().sha256Hex(challenge.optString("salt") + entered)
+                        val body = JSONObject()
+                            .put("challengeId", challenge.optString("challengeId"))
+                            .put("codeHash", hash)
+                            .put("handoff", payload.optString("handoff", challenge.optString("handoff", "")))
+                        for (key in arrayOf("jobCardId", "assetId", "serialNo", "dealerId", "evidencePhotoUrl", "notes", "supplierId", "customerId")) {
+                            if (payload.has(key)) body.put(key, payload.optString(key, ""))
+                        }
+                        val res = Api().repairChain("handoff", body)
+                        runOnUiThread {
+                            toast(if (res.optBoolean("late")) "Handoff recorded overdue; manager processing assigned." else "Handoff verified and recorded.")
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread { toast("Handoff failed: ${e.message}") }
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun openDealerProof(dealerId: String, code: String, mode: String) {

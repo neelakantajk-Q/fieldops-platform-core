@@ -20,13 +20,14 @@ function jobTone(status) {
   const s = String(status || '');
   if (s === 'Completed') return 'ok';
   if (s === 'InProgress') return 'primary';
-  if (s === 'OnHold' || s === 'HoldRequested') return 'bad';
-  return 'warn';
+  if (s === 'OnHold') return 'bad';
+  if (s === 'Delayed') return 'warn';
+  return 'neutral';
 }
 
-export function JobDetail({ task, onClose, onEdit, onHold, checkedIn, onOpenTech, onOpenVehicle, onNewRepair, onSubmitTFR, managerReady, missingFields, now }) {
+export function JobDetail({ task, onClose, onEdit, onHold, onResume, checkedIn, onOpenTech, onOpenVehicle, onNewRepair, onSubmitTFR, managerReady, missingFields, now }) {
   if (!task) return null;
-  const status = String(task.status || '-');
+  const status = String(task.displayStatus || task.status || '-');
   const tone = jobTone(status);
   const tNow = now || Date.now();
   const startMs = task.startTime ? new Date(String(task.startTime).replace(' ', 'T')).getTime() : null;
@@ -38,8 +39,11 @@ export function JobDetail({ task, onClose, onEdit, onHold, checkedIn, onOpenTech
     ? Number(task.turnaroundMinutes)
     : (startMs != null && isFinite(startMs) ? Math.max(0, Math.round((tNow - startMs) / 60000)) : 0);
   const odoUnit = task.odometerUnit || 'km';
-  const canEdit = typeof onEdit === 'function';
-  const canHold = typeof onHold === 'function' && Boolean(checkedIn);
+  const readOnly = task.status === 'Completed' || task.status === 'Cancelled';
+  const canEdit = typeof onEdit === 'function' && !readOnly;
+  const canHold = typeof onHold === 'function' && Boolean(checkedIn)
+    && (task.status === 'InProgress' || Boolean(task.delayed));
+  const canResume = typeof onResume === 'function' && task.status === 'OnHold';
   const missing = missingFields || [];
   const ready = managerReady !== false && missing.length === 0;
 
@@ -158,6 +162,7 @@ export function JobDetail({ task, onClose, onEdit, onHold, checkedIn, onOpenTech
         {typeof onSubmitTFR === 'function' ? <Btn size="sm" variant="ghost" disabled={!ready} title={ready ? '' : 'Complete manager fields first'} onClick={() => onSubmitTFR(task)}>Submit TFR</Btn> : null}
         {canEdit ? <Btn size="sm" variant="ghost" onClick={() => onEdit(task)}>Edit</Btn> : null}
         {canHold ? <Btn size="sm" variant="ghost" onClick={() => onHold(task)}>Hold</Btn> : null}
+        {canResume ? <Btn size="sm" variant="ghost" onClick={() => onResume(task)}>Resume</Btn> : null}
         {onClose ? <Btn size="sm" variant="ghost" onClick={onClose}>Close</Btn> : null}
       </div>
     </div>

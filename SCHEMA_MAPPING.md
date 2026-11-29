@@ -39,6 +39,7 @@
 
 Key legacy enums:
 - Job status (`Tasks.js` `JOB_STATUS`): `InProgress | Completed | Delayed | Interrupted | Cancelled`.
+  Canonical PocketBase status is now `OPEN | IN_PROGRESS | ON_HOLD | CLOSED | CANCELLED`; `Delayed` is derived from an `OPEN` job with `delay_category` / `delay_reason`, not a stored enum.
 - Vehicle status: `Active | Idle | OutOfZone | Unknown | Archived`. Anomaly flags: `UNKNOWN_VEHICLE | PLATE_MISMATCH | DUPLICATE_ACTIVE | MOCK_GPS`.
 - Attendance Action: `CheckIn | CheckOut | GeoBreach | GeoTransit | GeoMock | GeoReturn`.
 - `ModuleRights`: comma list, e.g. `ALL` or `Tasks,Attendance,Vehicles,Reports,Audit,Forms,Docs,Bubble`.
@@ -57,8 +58,8 @@ Key legacy enums:
 | `mastersList` / `masterCreate` / `masterUpdate` / `masterArchive` | session/admin | `regions`, `service_hubs`, `clients` collections |
 | `getAttendance` | session | `attendance` (scope-filtered) |
 | `logAttendance` / `attendanceCheckIn` / `attendanceCheckOut` / `geofenceEvent` | session + module + check-in | `attendance` + `geofence_check` hook |
-| `getTasks` / `saveTask` / `updateTaskStatus` | session + module + check-in | `job_cards` (+ `job_tat_calculator` on `Completed`) |
-| `jobDelayReason` / `jobInterrupt` / `jobResume` | session | `job_cards` status transitions; **maps to new `job_card_holds`** |
+| `getTasks` / `saveTask` / `updateTaskStatus` | session + module + check-in | `job_cards` (+ `job_tat_calculator` on `CLOSED`); new jobs start `OPEN`, `Delayed` is derived |
+| `jobDelayReason` / `jobInterrupt` / `jobResume` | session | `job_cards` status transitions; **maps to new `job_card_holds`** with explicit `decision` (`PENDING|APPROVED|REJECTED`) |
 | `getVehicles`/`vehicleList`/`vehicleGet`/`vehicleUpsert`/`vehicleUpdate`/`vehicleArchive` | session | `vehicles` |
 | `getCaptureFeed` / `ocrCapture` / `logVehicleAI` / `linkCaptureToJob` | session + check-in | `captures` |
 | `telemetryBatch` / `getTelemetry` | session | `telemetry` |
@@ -83,8 +84,8 @@ Key legacy enums:
 - **`attendance`** (legacy `Attendance_<FY>`) — `company_id`, `user_id`, `hub_id`, `action`, `timestamp`, `latitude`, `longitude`, `within_geofence`, `offline_sync`, `hub_name`, `photo_proof`, `device_uuid`, `session_id`, `accuracy_meters`, `mock_flag`, `client_request_id`, `notes`, `distance_from_hub_meters`, `status` (`Verified|Verified_Roaming|Rejected_Geofence|Rejected_Mock|Rejected_Accuracy`).
 - **`vehicles`** (legacy `Vehicles_<FY>`) — `company_id`, `plate_no` (unique), `plate_raw`, `vin`, `make`, `model`, `assigned_user_id`, `hub_id`, `status`, `last_seen_lat/lng/at`, `anomaly_flags`, `source`, `ocr_confidence`, `notes`, `active`.
 - **`captures`** (legacy `Captures_<FY>`) — `company_id`, `capture_code`, `user_id`, `device_uuid`, `plate_no`, `plate_raw`, `confidence`, `source`, `captured_at`, `job_card_id`, `photo`, `anomaly_flags`, `client_request_id`.
-- **`job_cards`** (legacy `Tasks_<FY>`) — `company_id`, `job_code` (legacy `JobId`; new sequential `J{YY}{INITIALS}{NNNN}`), `vehicle_id`, `technician_id`, `hub_id`, `client_id`, `status` (`OPEN|IN_PROGRESS|ON_HOLD|CLOSED|CANCELLED` — legacy `InProgress|Completed|Delayed|Interrupted|Cancelled` mapped), `breakdown_reported_at`, `job_started_at` (legacy `StartTime`), `job_completed_at` (legacy `EndTime`), `vehicle_released_at`, `service_notes`, `checklist`, `parts_used`, `start_proof_photo`, `end_proof_photo` (legacy `JobCardPhotoUrl`/`PhotoFileId`), `plate_source`, `ocr_confidence`, `delay_category`, `delay_reason`, `interrupted_reason`, `resumed_from`, `overtime_alerted_at`, `client_request_id`, **computed:** `gross_tat_minutes`, `total_hold_minutes`, `active_wrench_minutes`, `total_downtime_minutes`.
-- **`job_card_holds`** (NEW — derives from legacy `Delayed`/`Interrupted`/`ResumedFrom`) — `job_card_id`, `reason` (`WAITING_FOR_SPARES|WAITING_APPROVAL|FACILITY_LIMITATION`), `notes`, `held_at`, `resumed_at`, `duration_minutes`.
+- **`job_cards`** (legacy `Tasks_<FY>`) — `company_id`, `job_code` (legacy `JobId`; new sequential `J{YY}{INITIALS}{NNNN}`), `vehicle_id`, `technician_id`, `hub_id`, `client_id`, `status` (`OPEN|IN_PROGRESS|ON_HOLD|CLOSED|CANCELLED`; UI `Open`, `Delayed`, `InProgress`, `OnHold`, `Completed`, `Cancelled` where `Delayed` is derived from `OPEN` + delay fields), `breakdown_reported_at`, `job_started_at` (legacy `StartTime`), `job_completed_at` (legacy `EndTime`), `vehicle_released_at`, `service_notes`, `checklist`, `parts_used`, `start_proof_photo`, `end_proof_photo` (legacy `JobCardPhotoUrl`/`PhotoFileId`), `plate_source`, `ocr_confidence`, `delay_category`, `delay_reason`, `interrupted_reason`, `resumed_from`, `overtime_alerted_at`, `client_request_id`, **computed:** `gross_tat_minutes`, `total_hold_minutes`, `active_wrench_minutes`, `total_downtime_minutes`.
+- **`job_card_holds`** (NEW — derives from legacy `Delayed`/`Interrupted`/`ResumedFrom`) — `job_card_id`, `reason` (`WAITING_FOR_SPARES|WAITING_APPROVAL|FACILITY_LIMITATION`), `notes`, `held_at`, `resumed_at`, `duration_minutes`, `decision` (`PENDING|APPROVED|REJECTED`), `decided_at`, `decided_by`, `decision_note`.
 - **`capa_records`** (NEW — no legacy equivalent) — `job_card_id`, `root_cause`, `corrective_action`, `preventive_action`, `verified_by`, `status` (`OPEN|RESOLVED|CLOSED`).
 
 ### 3.4 Observability & config
@@ -95,6 +96,13 @@ Key legacy enums:
 - **`forms_registry`** (legacy `FormsRegistry`) — `form_code`, `form_name`, `field_key`, `label`, `control_type`, `validation_regex`, `options`, `min_role`.
 - **`reminders`** / **`reminder_logs`** (legacy `ToDoReminders` / `ToDoReminderLogs`).
 
+### 3.5 Repair asset chain (added 2026-11-29)
+- **`repair_assets`** — permanent/buffer asset registry keyed by serial, with job/customer linkage, buffer conversion fields and current custodian.
+- **`repair_asset_movements`** — double-entry ledger of dealer/customer/buffer/original serial movement; 48h transport deadline responsibility and late-flag fields.
+- **`verification_challenges`** — hashed OTP handoff challenges (`SHA-256(salt + code)`), 10-minute TTL, attempt counter, single-use commit/handoff timestamps.
+- **`public_form_tokens`** — QR token + code for no-login public complaint form; one-time/revocation state.
+- **`job_cards` / `complaints` extensions** — repair asset linkage, challenge IDs, public form tokens and overdue digest markers.
+
 ## 4. Fiscal-year handling
 
 Legacy suffixes every operational table with `_FYxxxx` (`FY_SCHEMA`). In PocketBase this becomes a `fiscal_year` text field on `attendance`, `job_cards`, `vehicles`, `captures`, `telemetry`, `audit_logs`, with a `CurrentFY` value in `settings`. No table duplication per year.
@@ -102,9 +110,10 @@ Legacy suffixes every operational table with `_FYxxxx` (`FY_SCHEMA`). In PocketB
 ## 5. Behaviour that must be preserved in hooks
 
 1. **Single-device session:** one `active_session_token` + `active_device_uuid` per user; a second device is rejected with `AUTH_REVOKED`/`sessionConflict` unless `forceTakeover`.
-2. **Photo check-in gate:** `saveTask`, `recordCapture`, `jobResume` require `checkedIn` → `CHECKIN_REQUIRED`.
+2. **Photo check-in gate:** `saveTask`, `recordCapture`, `jobResume` and any transition to `IN_PROGRESS` require `checkedIn` → `CHECKIN_REQUIRED`.
 3. **Geofence:** server-side Haversine vs `Hubs.RadiusMeters`; `allow_roaming` bypass; mock flag + accuracy ≤ 25 m anti-cheat.
 4. **Seat limit:** `MaxUsers` (legacy default 30, new contractual **50**) enforced on user creation.
 5. **Idempotency:** every mutating call carries `clientRequestId`; repeats are acknowledged without duplicate rows.
 6. **RBAC:** role rank + module rights + SELF/HUB/REGION/ALL scope, evaluated server-side only.
 7. **TAT:** legacy stored only `TurnaroundMinutes` on `Completed`; the new platform adds gross/hold/wrench/downtime via `job_tat_calculator.pb.js`.
+8. **Job status transitions:** `OPEN → IN_PROGRESS | ON_HOLD | CANCELLED`; `IN_PROGRESS → ON_HOLD | CLOSED | CANCELLED`; `ON_HOLD → IN_PROGRESS | CANCELLED`; `CLOSED`/`CANCELLED` are read-only. Hold approval keeps the job `ON_HOLD`; rejection/resume returns it to `IN_PROGRESS`.

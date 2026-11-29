@@ -74,7 +74,7 @@ export function MobileShell({ session, onAuthChange, unread, online }) {
       />
     );
   } else {
-    body = <ModuleScreen module={current} route={route} session={session} />;
+    body = <ModuleScreen module={current} route={route} session={session} checkedIn={Boolean(session.checkedIn)} />;
   }
 
   const active = route.module === 'view' ? route.child : route.module;

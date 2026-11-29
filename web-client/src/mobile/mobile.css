@@ -200,6 +200,13 @@
 .m-fact span { display: block; font-size: 9.5px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); font-weight: 800; }
 .m-fact strong { display: block; font-size: 12px; font-weight: 700; color: var(--ink); margin-top: 2px; word-break: break-word; }
 .m-note { margin-top: 12px; font-size: 11px; color: #a16207; background: #fffbeb; border: 1px solid #fde68a; border-radius: 10px; padding: 9px 10px; line-height: 1.45; }
+.m-actions { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 10px; }
+.m-actions-title { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+.m-field { display: grid; gap: 5px; }
+.m-field span { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
+.m-field input, .m-field select, .m-field textarea { width: 100%; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); padding: 9px 10px; font-size: 12px; font-family: inherit; }
+.m-field textarea { resize: vertical; }
+.m-actions .m-btn { width: 100%; }
 .m-proof { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
 .m-proof-item { display: flex; flex-direction: column; gap: 4px; width: 104px; text-decoration: none; }
 .m-proof-item img { width: 104px; height: 104px; object-fit: cover; border-radius: 12px; border: 1px solid var(--line); background: #f2f5fb; }

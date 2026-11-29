@@ -70,6 +70,7 @@ export default function Pending({ session }) {
       </Card>
 
       <DecisionModal
+        key={decisionJob ? `${decisionJob.jobId}-${decisionJob.status || ''}` : 'none'}
         job={decisionJob}
         rank={rank}
         session={session}
@@ -82,7 +83,8 @@ export default function Pending({ session }) {
 
 function DecisionModal({ job, rank, session, onClose, onDone }) {
   const toast = useToast();
-  const [decision, setDecision] = useState('Approve');
+  const isOnHold = Boolean(job && job.status === 'OnHold');
+  const [decision, setDecision] = useState(isOnHold ? 'Resume' : 'Approve');
   const [note, setNote] = useState('');
   const [reassignTo, setReassignTo] = useState('');
   const [busy, setBusy] = useState(false);
@@ -93,16 +95,19 @@ function DecisionModal({ job, rank, session, onClose, onDone }) {
   async function submit() {
     setBusy(true); setMsg('');
     try {
-      const res = await call('jobHoldDecision', {
+      const payload = {
         jobId: job.jobId,
         decision,
         note,
         reassignToUserId: reassignTo,
         attachmentIds: [],
         expectedVersion: job.version || 1
-      });
+      };
+      const res = decision === 'Resume'
+        ? await call('jobHoldResume', payload)
+        : await call('jobHoldDecision', payload);
       if (res && res.escalated) toast.push(`Escalated to level ${res.level || rank - 1} authority.`, 'info');
-      else toast.push(`Hold ${decision.toLowerCase()}d.`, 'ok');
+      else toast.push(decision === 'Resume' ? 'Job resumed.' : `Hold ${decision.toLowerCase()}d.`, 'ok');
       onDone();
     } catch (err) {
       setMsg(err.message);
@@ -119,10 +124,10 @@ function DecisionModal({ job, rank, session, onClose, onDone }) {
           <Badge tone="warn">{job.holdCategory || 'Hold'}</Badge>
           <span className="muted small">Requested by {job.requestedByName || job.requestedBy || 'technician'} · {session.hub || 'hub'}</span>
         </div>
-        <div className="hint-info">As {session.role} you act at level {Math.max(1, ({ Supervisor: 1, Moderator: 2, Administrator: 3 }[session.role] || 1))}. Approval escalates regionally if the job cannot restart.</div>
+        <div className="hint-info">Approval keeps the job on hold; rejection or Resume returns it to In Progress. As {session.role} you act at level {Math.max(1, ({ Supervisor: 1, Moderator: 2, Administrator: 3 }[session.role] || 1))}.</div>
         <Field label="Decision">
           <select value={decision} onChange={(e) => setDecision(e.target.value)}>
-            <option>Approve</option><option>Reject</option>
+            {isOnHold ? <option>Resume</option> : <><option>Approve</option><option>Reject</option></>}
           </select>
         </Field>
         <Field label="Note"><textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Visible in the job audit trail" /></Field>
