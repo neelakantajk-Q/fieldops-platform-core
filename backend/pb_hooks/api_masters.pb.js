@@ -38,7 +38,7 @@ routerAdd("POST", "/api/fieldops/masters/:action", (c) => {
     const out = {};
     try {
       const col = $app.dao().findCollectionByNameOrId(collectionName);
-      const fields = (col.schema && col.schema.fields) || [];
+      const fields = col.schema && typeof col.schema.fields === "function" ? col.schema.fields() : [];
       for (const field of fields) {
         const name = String(field && field.name || "");
         if (!name) continue;
