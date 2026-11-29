@@ -5,7 +5,7 @@
 > Update the **Change Log** and **Resume Point** on every change. Do not rely on
 > remembering a previous session or on re-reading `git diff`.
 
-Last updated: **2026-11-28**
+Last updated: **2026-11-29**
 
 | 2026-11-28 | CAPA/TFR/CQA phase 1: added schema, external hook, API actions, job-card TFR, book-style CAPA action UI; build + node check OK. | `backend/pb_migrations/1700000180_capa_tfr_cqa_external.js`, `backend/pb_hooks/api_capa.pb.js`, `backend/pb_hooks/api_capa_external.pb.js`, `web-client/src/pages/Capa.jsx`, `web-client/src/pages/Jobs.jsx`, `web-client/src/components/JobDetail.jsx` | uncommitted | `node --check` OK; `npm run build` OK |
 | 2026-11-28 | CAPA phase 2: added public external CAPA route/page, external response submit docs, CQA 8D/5 Why/2H save action, warranty approve/reject actions; web build OK. | `web-client/src/App.jsx`, `web-client/src/pages/ExternalCapa.jsx`, `backend/pb_hooks/api_capa_external.pb.js`, `web-client/src/pages/Capa.jsx` | uncommitted | `npm run build` OK; `node --check` OK |
@@ -14,6 +14,7 @@ Last updated: **2026-11-28**
 | 2026-11-28 | Refreshed Android bundled portal assets to live bundle `index-Y9l1G9Tx.js` and rebuilt `FieldOps-v2.2.0-debug.apk`. | `app/android/app/src/main/assets/portal`, `FieldOps-v2.2.0-debug.apk` | `f709ad8` | Gradle `assembleDebug` OK |
 | 2026-11-29 | Short numbering applied: complaint `C{YY}{INITIALS}{NNNN}`, job card `J{YY}{INITIALS}{NNNN}` (both first+last initials), CAPA number = complaint number; demo job/CAPA relabeled to `J26TE0001` / `C26TE0001`; deployed `4d90205` as `dep-dc5s8ccipgvc73auv0fg` and verified live. | `backend/pb_hooks/record_defaults.pb.js`, `backend/pb_hooks/record_defaults_job_cards.pb.js`, `backend/pb_hooks/record_defaults_complaints.pb.js`, `backend/pb_hooks/capa_autocreate.pb.js`, `backend/pb_hooks/api_capa.pb.js`, `backend/pb_migrations/1700000183_short_numbering_capa_from_complaint.js`, `web-client/src/lib/utils.js`, `SCHEMA_MAPPING.md` | `4d90205` | live |
 | 2026-11-29 | Any HTTP 401 outside login now clears the saved session and dispatches `fieldops:session-ended`; `App.jsx` listens and renders Login instead of leaving a stale shell with a "Sign in again" toast. Deployed `3c26c22` as `dep-dc5sl9d6e07s73c00gbg`; live JS `index-BBF6N8Ti.js`; Android portal rebuilt. | `web-client/src/lib/pb.js`, `web-client/src/api.js`, `web-client/src/App.jsx`, `app/android/app/src/main/assets/portal`, `FieldOps-v2.2.0-debug.apk` | `3c26c22` | live |
+| 2026-11-29 | Diagnosed missing 28 Nov attendance: live attendance, Drive backup and all collections have no rows after 26 Nov; APK used correct Render URL and showed native success. Root cause: `entrypoint.sh` restored the stale Drive snapshot on every boot/deploy, overwriting recent punches. Changed restore to run only when local `data.db` is missing (or `FORCE_DRIVE_RESTORE=1`). | `backend/entrypoint.sh`, `PROJECT_STATE.md` | pending | manual review OK (`sh` unavailable locally); deploy pending |
 ---
 
 ## 0. TL;DR — current snapshot
@@ -52,9 +53,11 @@ One public URL, no CORS:
 - `/api/` → PocketBase REST + `fieldops` routes
 - `/_/` → PocketBase admin panel
 
-`backend/entrypoint.sh` on every cold start:
+`backend/entrypoint.sh` on boot:
 
-1. Restores the latest Google Drive backup (if configured).
+1. Uses the existing local `pb_data/data.db` when present; restores the latest
+   Google Drive backup only when local data is missing (or
+   `FORCE_DRIVE_RESTORE=1`).
 2. Applies `pb_migrations` (idempotent).
 3. Ensures the superuser from `PB_ADMIN_EMAIL` / `PB_ADMIN_PASSWORD`.
 4. Serves PocketBase.
@@ -148,8 +151,10 @@ Environment variables expected on the Render service:
 | `BACKUP_CRON` | backup cadence (default `*/5 * * * *`) |
 
 `backend/pb_hooks/api_drive_backup.pb.js` uploads a full `pb_data` snapshot while
-the service is awake; `entrypoint.sh` restores it on cold start. Data written in
-the last ~5 minutes before a spin-down can still be lost.
+the service is awake; `entrypoint.sh` restores it only when local `data.db` is
+missing (or `FORCE_DRIVE_RESTORE=1`). Data written in the last ~5 minutes before
+an instance recycle can still be lost. Do not restore on every redeploy: that
+overwrites newer punches with an older Drive snapshot.
 
 Keep-alive: point a free pinger (cron-job.org / UptimeRobot) at
 `https://fieldops-pb.onrender.com/api/fieldops/health` every 5–10 minutes.
@@ -247,6 +252,7 @@ If the user's first message contains **`PUNCHHISTORY`**, read §10 first, then r
 13. Dedicated linked sample: `1700000182_demo_capa_job_card.js` creates job card `JC-DEMO-CAPA-001` and relinks CAPA/8D/warranty/custody to it. Deployed as `cc6a3f0` / `dep-dc5i1bs9v7es73alhit0`; verified live. Android portal bundle refreshed to `index-Y9l1G9Tx.js`; `FieldOps-v2.2.0-debug.apk` rebuilt.
 14. Short numbering: complaint `C{YY}{INITIALS}{NNNN}`, job card `J{YY}{INITIALS}{NNNN}` using first+last name initials (fallback short code), CAPA number = complaint number. Migration `1700000183_short_numbering_capa_from_complaint.js` relabels the demo job `J26TE0001` and CAPA/complaint `C26TE0001`. Deployed as `4d90205` / `dep-dc5s8ccipgvc73auv0fg`; live demo verified.
 15. Session expiry now wipes local session on any non-login HTTP 401 and renders the Login page (`onSessionExpired` in `lib/pb.js` + `fieldops:session-ended` listener in `App.jsx`). Deployed as `3c26c22` / `dep-dc5sl9d6e07s73c00gbg`; APK rebuilt with `index-BBF6N8Ti.js`.
+16. Missing 28 Nov attendance: live DB, Drive backup (`fieldops_latest.zip`) and all collections have no records after 26 Nov; user used APK on Render and saw native success. Fixed `entrypoint.sh` so deploys no longer restore stale Drive data over newer local data. Next: commit/push/deploy and verify a fresh punch survives a redeploy.
 
 **Demo data note:** the 4 live regions now have zones (North, South×2, East).
 
