@@ -14,7 +14,7 @@ Last updated: **2026-11-29**
 | 2026-11-28 | Refreshed Android bundled portal assets to live bundle `index-Y9l1G9Tx.js` and rebuilt `FieldOps-v2.2.0-debug.apk`. | `app/android/app/src/main/assets/portal`, `FieldOps-v2.2.0-debug.apk` | `f709ad8` | Gradle `assembleDebug` OK |
 | 2026-11-29 | Short numbering applied: complaint `C{YY}{INITIALS}{NNNN}`, job card `J{YY}{INITIALS}{NNNN}` (both first+last initials), CAPA number = complaint number; demo job/CAPA relabeled to `J26TE0001` / `C26TE0001`; deployed `4d90205` as `dep-dc5s8ccipgvc73auv0fg` and verified live. | `backend/pb_hooks/record_defaults.pb.js`, `backend/pb_hooks/record_defaults_job_cards.pb.js`, `backend/pb_hooks/record_defaults_complaints.pb.js`, `backend/pb_hooks/capa_autocreate.pb.js`, `backend/pb_hooks/api_capa.pb.js`, `backend/pb_migrations/1700000183_short_numbering_capa_from_complaint.js`, `web-client/src/lib/utils.js`, `SCHEMA_MAPPING.md` | `4d90205` | live |
 | 2026-11-29 | Any HTTP 401 outside login now clears the saved session and dispatches `fieldops:session-ended`; `App.jsx` listens and renders Login instead of leaving a stale shell with a "Sign in again" toast. Deployed `3c26c22` as `dep-dc5sl9d6e07s73c00gbg`; live JS `index-BBF6N8Ti.js`; Android portal rebuilt. | `web-client/src/lib/pb.js`, `web-client/src/api.js`, `web-client/src/App.jsx`, `app/android/app/src/main/assets/portal`, `FieldOps-v2.2.0-debug.apk` | `3c26c22` | live |
-| 2026-11-29 | Diagnosed missing 28 Nov attendance: live attendance, Drive backup and all collections have no rows after 26 Nov; APK used correct Render URL and showed native success. Root cause: `entrypoint.sh` restored the stale Drive snapshot on every boot/deploy, overwriting recent punches. Changed restore to run only when local `data.db` is missing (or `FORCE_DRIVE_RESTORE=1`). | `backend/entrypoint.sh`, `PROJECT_STATE.md` | pending | manual review OK (`sh` unavailable locally); deploy pending |
+| 2026-11-29 | Diagnosed missing 28 Nov attendance: live attendance, Drive backup and all collections have no rows after 26 Nov; APK used correct Render URL and showed native success. Root cause: `entrypoint.sh` restored the stale Drive snapshot on every boot/deploy, overwriting recent punches. Changed restore to run only when local `data.db` is missing (or `FORCE_DRIVE_RESTORE=1`). | `backend/entrypoint.sh`, `PROJECT_STATE.md` | `0bd82b6` | live `dep-dc5tan4ipgvc73b2lkl0`; health 200; assets unchanged; 33 attendance rows preserved |
 ---
 
 ## 0. TL;DR — current snapshot
@@ -25,9 +25,9 @@ Last updated: **2026-11-29**
 | Render service | `fieldops-pb` · id `srv-dc1h5n2jnfac738ov5f0` |
 | Render repo / branch | `github.com/neelakantajk-Q/fieldops-platform-core` / `main` |
 | Render `autoDeploy` flag | `yes` but **GitHub pushes do NOT trigger deploys** (see §4) |
-| Live deploy | `dep-dc5sl9d6e07s73c00gbg` @ `3c26c22` — **live** 2026-11-29 |
+| Live deploy | `dep-dc5tan4ipgvc73b2lkl0` @ `0bd82b6` — **live** 2026-11-29 |
 | Live asset hash | `assets/index-GOpvLVc_.css` + `assets/index-BBF6N8Ti.js` |
-| Source HEAD | `3c26c22` |
+| Source HEAD | `0bd82b6` |
 | PocketBase version | 0.22.32 |
 | GitHub Pages | **Retired** (workflow still present; only `main` may deploy) |
 | PocketBase Cloud (`wzc6…pwz5`) | **Retired** (`paused`, health 502) |
@@ -252,7 +252,7 @@ If the user's first message contains **`PUNCHHISTORY`**, read §10 first, then r
 13. Dedicated linked sample: `1700000182_demo_capa_job_card.js` creates job card `JC-DEMO-CAPA-001` and relinks CAPA/8D/warranty/custody to it. Deployed as `cc6a3f0` / `dep-dc5i1bs9v7es73alhit0`; verified live. Android portal bundle refreshed to `index-Y9l1G9Tx.js`; `FieldOps-v2.2.0-debug.apk` rebuilt.
 14. Short numbering: complaint `C{YY}{INITIALS}{NNNN}`, job card `J{YY}{INITIALS}{NNNN}` using first+last name initials (fallback short code), CAPA number = complaint number. Migration `1700000183_short_numbering_capa_from_complaint.js` relabels the demo job `J26TE0001` and CAPA/complaint `C26TE0001`. Deployed as `4d90205` / `dep-dc5s8ccipgvc73auv0fg`; live demo verified.
 15. Session expiry now wipes local session on any non-login HTTP 401 and renders the Login page (`onSessionExpired` in `lib/pb.js` + `fieldops:session-ended` listener in `App.jsx`). Deployed as `3c26c22` / `dep-dc5sl9d6e07s73c00gbg`; APK rebuilt with `index-BBF6N8Ti.js`.
-16. Missing 28 Nov attendance: live DB, Drive backup (`fieldops_latest.zip`) and all collections have no records after 26 Nov; user used APK on Render and saw native success. Fixed `entrypoint.sh` so deploys no longer restore stale Drive data over newer local data. Next: commit/push/deploy and verify a fresh punch survives a redeploy.
+16. Missing 28 Nov attendance: live DB, Drive backup (`fieldops_latest.zip`) and all collections have no records after 26 Nov; user used APK on Render and saw native success. Fixed `entrypoint.sh` so deploys no longer restore stale Drive data over newer local data. Deployed as `0bd82b6` / `dep-dc5tan4ipgvc73b2lkl0`; next: take one fresh APK punch and confirm it survives a redeploy.
 
 **Demo data note:** the 4 live regions now have zones (North, South×2, East).
 
