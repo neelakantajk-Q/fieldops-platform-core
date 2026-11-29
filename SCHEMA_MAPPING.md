@@ -51,7 +51,7 @@ Key legacy enums:
 | `login` | public | `POST /api/collections/users/auth-with-password` (extend with `device_uuid`, single-device rule) |
 | `requestPasswordReset` / `confirmPasswordReset` | public | custom route `/api/fieldops/password-reset/{request,confirm}` |
 | `getSplashMetadata` / `platformConfig` / `ping` | public | custom route `/api/fieldops/config` + `GET /api/health` |
-| `bootstrap` / `sessionStatus` | session | `POST /api/fieldops/session-status` extends `users.session_expiry` by 12h on each heartbeat; web/Android ping every 5 min. External health pinger only keeps Render awake. |
+| `bootstrap` / `sessionStatus` | session | `POST /api/fieldops/session-status` checks `users.session_expiry` on each heartbeat and extends it to `now + 12h` when it drops within 30 min of that ceiling; web/Android ping every 5 min. External health pinger only keeps Render awake. |
 | `logout` | session | `POST /api/collections/users/auth-refresh` revoke + clear device binding |
 | `getUsers` / `adminCreateUser` / `adminSetPassword` / `adminUpdateUser` / `setPasswordHash` | admin | `users` collection + `seat_limit` hook |
 | `getTeam` / `getOrgTree` | session | `users` (filter by hub/region/reports_to) |
