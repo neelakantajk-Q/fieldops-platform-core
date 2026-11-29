@@ -34,9 +34,9 @@ Last updated: **2026-11-30**
 | Render service | `fieldops-pb` · id `srv-dc1h5n2jnfac738ov5f0` |
 | Render repo / branch | `github.com/neelakantajk-Q/fieldops-platform-core` / `main` |
 | Render `autoDeploy` flag | `yes` but **GitHub pushes do NOT trigger deploys** (see §4) |
-| Live deploy | `dep-dc670mk9v7es73ctpq70` @ `9ea85a9` — **live** 2026-11-29 |
+| Live deploy | `dep-dc6741ijnfac73dsou30` @ `dd8980a` — **live** 2026-11-29 (docs-only commit; same app bundle as `9ea85a9`) |
 | Live asset hash | `assets/index-CtcU5Qd_.css` + `assets/index-CP294Nbm.js` |
-| Source HEAD | `main` continuity docs after `9ea85a9`; live code `9ea85a9` |
+| Source HEAD | `main` final continuity docs after `dd8980a`; live feature code `9ea85a9` |
 | PocketBase version | 0.22.32 |
 | GitHub Pages | **Retired** (workflow still present; only `main` may deploy) |
 | PocketBase Cloud (`wzc6…pwz5`) | **Retired** (`paused`, health 502) |
@@ -249,6 +249,7 @@ branch (it is when the branch was cut from `main`).
 | 2026-11-29 | Pushed `1c7d9a7` + docs to `main`, triggered Render API deploy `dep-dc65h0ijnfac73do29og`, and verified live assets/health/login/directory zones/broadcast/repair-chain hooks. | `PROJECT_STATE.md` | `c0b9894` | live `dep-dc65h0ijnfac73do29og`; assets `index-Dj6sk6As.css` + `index-DYOGm-fo.js`; health OK; admin login role Administrator; directory 12 users/4 regions/4 zones; broadcast `notified=0 applied=0` on invalid hub; repair-chain `assets`/`movements`/`public-tokens` OK; digest `jobsOnHold=4 pendingRepairs=2`; public complaint invalid token 404; hold decision fields present on live records |
 | 2026-11-30 | Fixed mobile full-module blank/error path (`PageHeader` children, direct-view `soon` gate, session propagation, Inventory latent errors), added workflow custom fields (CAPA/repair/custody/asset/movement) and dealer transaction drill-down (desktop modal + mobile Dealer Hub). | `backend/pb_migrations/1700000220_custom_fields_extended.js`, `backend/pb_hooks/api_capa.pb.js`, `backend/pb_hooks/api_asset_flow.pb.js`, `backend/pb_hooks/api_repair_chain.pb.js`, `backend/pb_hooks/api_dealer_transactions.pb.js`, `web-client/src/components.jsx`, `web-client/src/components/CustomFieldsForm.jsx`, `web-client/src/components/DealerDrilldownModal.jsx`, `web-client/src/mobile/DealerTransactions.jsx`, `web-client/src/mobile/MobileShell.jsx`, `web-client/src/mobile/ScreenFrame.jsx`, `web-client/src/mobile/tree.js`, `web-client/src/nav.js`, `web-client/src/pages/{Masters,Capa,Repairs,Custody,AssetChain,Inventory}.jsx`, `web-client/src/styles.css`, `web-client/src/mobile/mobile.css`, `SCHEMA_MAPPING.md` | `9ea85a9` | `node --check` OK for 5 backend files; web build OK (`index-CP294Nbm.js`, `index-CtcU5Qd_.css`); portal assets refreshed; `assembleDebug` OK; APK installed on `7d34f6121222`; headless Chrome 6/6 full-module routes render (`repairs`, `capa`, `custody`, `assetchain`, `inventory`, `dealers`) with no app error boundary; deployed `dep-dc670mk9v7es73ctpq70` |
 | 2026-11-30 | Pushed `9ea85a9` to `main` and triggered Render deploy `dep-dc670mk9v7es73ctpq70`; live verification passed assets `index-CtcU5Qd_.css` + `index-CP294Nbm.js`, health, admin login, all five workflow `fields-list` entities, dealer-transactions `dealers`, custom-fields on CAPA/repair/custody records, and broadcast guard. | `PROJECT_STATE.md` | `9ea85a9` | live `dep-dc670mk9v7es73ctpq70`; `dealers` count 1; `repair_assets`/`repair_asset_movements` currently have no records so schema field presence inferred from migration success and empty record list; real-data drill-down smoke still pending |
+| 2026-11-30 | Final continuity update: docs-only commit `dd8980a` pushed and deployed as `dep-dc6741ijnfac73dsou30`; live assets/health unchanged and OK. | `PROJECT_STATE.md` | `dd8980a` | live `dep-dc6741ijnfac73dsou30`; assets `index-CtcU5Qd_.css` + `index-CP294Nbm.js`; health OK |
 
 ---
 
