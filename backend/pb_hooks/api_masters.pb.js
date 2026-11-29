@@ -34,6 +34,21 @@ routerAdd("POST", "/api/fieldops/masters/:action", (c) => {
     if (v && typeof v === "object") return v;
     try { return JSON.parse(String(v || "")); } catch (err) { return fallback; }
   };
+  const plain = (collectionName, rec, extra) => {
+    const out = {};
+    try {
+      const col = $app.dao().findCollectionByNameOrId(collectionName);
+      const fields = (col.schema && col.schema.fields) || [];
+      for (const field of fields) {
+        const name = String(field && field.name || "");
+        if (!name) continue;
+        try { out[name] = rec.get(name); } catch (err) {}
+      }
+    } catch (err) {}
+    out.id = String(rec.get("id") || "");
+    if (extra) Object.keys(extra).forEach((key) => { out[key] = extra[key]; });
+    return out;
+  };
   const bool = (v, fallback) => {
     if (v === undefined || v === null || v === "") return !!fallback;
     if (typeof v === "boolean") return v;
@@ -83,6 +98,19 @@ routerAdd("POST", "/api/fieldops/masters/:action", (c) => {
   const findOne = (collection, filter, params) => {
     const rows = $app.dao().findRecordsByFilter(collection, filter, "", 1, 0, params || {}) || [];
     return rows.length ? rows[0] : null;
+  };
+  const syncVehicleRegistry = (rec) => {
+    const vin = normalizeVin(rec.get("vin"));
+    if (!vin) return;
+    const existing = findOne("vehicle_registry", "vin = {:v}", { v: vin });
+    const reg = existing || new Record($app.dao().findCollectionByNameOrId("vehicle_registry"));
+    reg.set("company_id", String(rec.get("company_id") || companyId));
+    reg.set("vin", vin);
+    reg.set("plate_no", normalizePlate(rec.get("plate_no")));
+    reg.set("model", String(rec.get("model") || ""));
+    reg.set("hub_id", String(rec.get("hub_id") || ""));
+    reg.set("active", rec.get("active") !== false);
+    $app.dao().saveRecord(reg);
   };
   const findHub = (codeOrName) => {
     const v = String(codeOrName || "").trim();
@@ -342,8 +370,7 @@ routerAdd("POST", "/api/fieldops/masters/:action", (c) => {
       const hubId = String(r.get("hub_id") || "");
       if (!inScope(hubId)) continue;
       const locCount = ($app.dao().findRecordsByFilter("dealer_locations", "dealer_id = {:d}", "", 1000, 0, { d: String(r.get("id")) }) || []).length;
-      r.set("location_count", locCount);
-      out.push(r);
+      out.push(plain("dealers", r, { location_count: locCount }));
     }
     return c.json(200, { success: true, canWrite: canWrite, dealers: out });
   }
@@ -375,7 +402,11 @@ routerAdd("POST", "/api/fieldops/masters/:action", (c) => {
     const dealer = findOne("dealers", "id = {:i} && company_id = {:c}", { i: String(body.id || ""), c: companyId });
     if (!dealer) return c.json(404, { success: false, code: "NOT_FOUND", message: "Dealer not found." });
     const locations = $app.dao().findRecordsByFilter("dealer_locations", "dealer_id = {:d}", "name", 500, 0, { d: String(dealer.get("id")) }) || [];
-    return c.json(200, { success: true, canWrite: canWrite, dealer: dealer, locations: locations });
+    return c.json(200, {
+      success: true, canWrite: canWrite,
+      dealer: plain("dealers", dealer),
+      locations: locations.map((l) => plain("dealer_locations", l))
+    });
   }
 
   if (action === "dealer-upsert") {
@@ -433,9 +464,10 @@ routerAdd("POST", "/api/fieldops/masters/:action", (c) => {
       if (body.dealerId && String(r.get("dealer_id")) !== String(body.dealerId)) continue;
       if (body.state && String(r.get("state") || "") !== String(body.state)) continue;
       if (!inScope(String(dealer.get("hub_id") || ""))) continue;
-      r.set("dealer_name", String(dealer.get("name") || ""));
-      r.set("dealer_code", String(dealer.get("dealer_code") || ""));
-      out.push(r);
+      out.push(plain("dealer_locations", r, {
+        dealer_name: String(dealer.get("name") || ""),
+        dealer_code: String(dealer.get("dealer_code") || "")
+      }));
     }
     return c.json(200, { success: true, canWrite: canWrite, locations: out });
   }
@@ -476,8 +508,7 @@ routerAdd("POST", "/api/fieldops/masters/:action", (c) => {
         const d = $app.dao().findRecordById("dealers", String(r.get("dealer_id") || ""));
         if (d) dealerName = String(d.get("name") || "");
       } catch (err) { dealerName = ""; }
-      r.set("dealer_name", dealerName);
-      out.push(r);
+      out.push(plain("vehicles", r, { dealer_name: dealerName }));
     }
     return c.json(200, { success: true, canWrite: canWrite, vehicles: out });
   }
@@ -492,10 +523,15 @@ routerAdd("POST", "/api/fieldops/masters/:action", (c) => {
     if (errors.length) return c.json(400, { success: false, code: "VALIDATION_FAILED", message: errors.join("; ") });
     const existing = body.id
       ? findOne("vehicles", "id = {:i} && company_id = {:c}", { i: String(body.id), c: companyId })
-      : (findOne("vehicles", "vin = {:v} && company_id = {:c}", { v: vin, c: companyId }) || findOne("vehicles", "plate_no = {:p} && company_id = {:c}", { p: plate, c: companyId }));
-    if (existing && String(existing.get("vin") || "") !== vin && vin) {
-      const clash = findOne("vehicles", "vin = {:v} && company_id = {:c}", { v: vin, c: companyId });
-      if (clash && String(clash.get("id")) !== String(existing.get("id"))) return c.json(409, { success: false, code: "DUPLICATE_VIN", message: "VIN already exists." });
+      : null;
+    if (body.id && !existing) return c.json(404, { success: false, code: "NOT_FOUND", message: "Vehicle not found." });
+    const byVin = findOne("vehicles", "vin = {:v} && company_id = {:c}", { v: vin, c: companyId });
+    if (byVin && (!existing || String(byVin.get("id")) !== String(existing.get("id")))) {
+      return c.json(409, { success: false, code: "DUPLICATE_VIN", message: "VIN already exists." });
+    }
+    const byPlate = findOne("vehicles", "plate_no = {:p} && company_id = {:c}", { p: plate, c: companyId });
+    if (byPlate && (!existing || String(byPlate.get("id")) !== String(existing.get("id")))) {
+      return c.json(409, { success: false, code: "DUPLICATE_PLATE", message: "Plate number already exists." });
     }
     const hub = findHub(body.hubId || body.hubCode);
     const dealer = findDealer(body.dealerId || body.dealerCode);
@@ -516,7 +552,8 @@ routerAdd("POST", "/api/fieldops/masters/:action", (c) => {
       warranty_notes: String(body.warrantyNotes || ""), external_ref: String(body.externalRef || ""),
       custom_fields: parseJson(body.customFields, {}), active: body.active === undefined ? true : bool(body.active, true)
     });
-    return c.json(200, { success: true, vehicle: rec });
+    syncVehicleRegistry(rec);
+    return c.json(200, { success: true, vehicle: plain("vehicles", rec) });
   }
 
   if (action === "vehicle-archive") {
